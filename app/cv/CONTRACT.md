@@ -1,29 +1,30 @@
-# CV preview integration
+# CV editor integration
 
-**Review before rollout.** The dashboard can link to `/cv` when enabled. Keep the dashboard button disabled until the owner approves wiring. The optional route `/cv?application_id=<uuid>` accepts a single hyphenated UUID. Duplicate or malformed IDs show a warning. Valid IDs currently have no effect on the data. Future tailoring must verify application access separately before use.
+The dashboard can link to `/cv` when enabled. Keep the dashboard button disabled until the owner approves wiring. The optional route `/cv?application_id=<uuid>` accepts a single hyphenated UUID. Duplicate or malformed IDs show a warning. Valid IDs currently have no effect on the data. Future tailoring must verify application access separately before use.
 
-The static export includes a public loading shell. After Supabase session initialization the client calls `public.get_cv_profile()` with no arguments. The private reader requires a non-null auth user and the existing confirmed-owner check. There is no demo bypass, tracker query, customization service, write, generated file or fallback to full Knowledge. A missing RPC leaves the preview unavailable.
+The static export includes a public loading shell. After Supabase session initialization the client calls `public.get_cv_editor()` with no arguments. The private reader requires a non-null auth user and the existing confirmed-owner check. There is no demo bypass, tracker query, customization service, write, generated file or fallback to full Knowledge. A missing RPC leaves the preview unavailable.
 
-## Response v1
+## Editor response v1
 
-The result is a JSON object. Only the following fields are in scope. All scalar profile values are optional strings. Lists preserve source order and default to empty. The page deduplicates skill labels.
+The result is a JSON object. Only the following fields are in scope. All scalar profile values are optional strings. Lists preserve source order and default to empty. The page deduplicates skill labels within each group.
 
 | Response | Source in the existing Candidate Knowledge record |
 | --- | --- |
 | `version`, `updated_at` | Number 1 and source record modification timestamp |
-| `name`, `summary` | `candidate`, `background.en` |
+| `name`, `headline`, `summary` | Candidate name, title line and only the delimited summary in the saved English CV |
 | `city`, `country` | Corresponding fields under `location` |
 | `portfolio`, `linkedin`, `github` | Corresponding fields under `contact` |
 | `experience[]` | `employment_history[]` with role, employer, period and responsibilities (string list) |
-| `projects[]` | Name, description and stack (string list) from each project |
+| `projects[]` | Name, URL, description, stack and responsibilities (string lists) from each project |
 | `education[]` | Course, institution and period from `education_history[]` |
-| `skills[]` | String lists under skills for programming_languages, frontend, backend, databases, tools_and_infrastructure and ai_and_llms |
-| `english`, `spanish` | Corresponding fields under `languages` |
+| `groups` | String lists for frontend, backend, databases, programming, tools (including integrations) and AI |
+| `phone`, `email` | Current phone and recruitment email from contact |
+| `average` | Self-reported education average on the saved ten-point scale |
 
-Keep approved text fields free of private annotations. New fields are excluded until explicitly reviewed in both SQL and the client. The reader never requests the identity record. Phone, email, compensation, declarations, evidence, notes and application answers are outside this contract.
+The editor uses in-memory changes only. Reset reloads Knowledge. Navigation or refresh discards the draft. The default photo uses the portfolio site's public portrait with no referrer. Local photo replacements stay in browser memory. Each preview section starts a new 816 × 1056 CSS pixel Letter sheet. Overflow continues on more sheets at the same scale.
 
-## Database handoff
+The original `get_cv_profile()` RPC and `parseProfile` remain separate and do not gain contact fields. Never return raw saved CV text, notes, private application answers, identity, pay or declarations. Treat unknown fields as private.
 
-Coordinate the field list and migration `20261230134910_cv_profile.sql` with the schema maintainer before applying it or adding it to the fresh schema. It depends on `private.is_owner()`, authenticated usage on the private schema and the existing Vault record. It adds functions only. No recruiting table changes are needed.
+## Database setup
 
-Verify in an empty disposable PostgreSQL database with `psql -X -f tests/sql/cv.sql`. The test creates synthetic roles and records inside a rolled-back transaction. After coordinated installation verify the authenticated owner response, denial for a non-owner and anonymous denial before enabling the dashboard link.
+Apply the CV profile migration before the CV editor migration. Both depend on the existing confirmed-owner check, private schema usage and encrypted Candidate Knowledge. Neither writes profile or recruiting records. The synthetic isolation test runs in an empty disposable database with `psql -X -f tests/sql/cv.sql` and rolls back.

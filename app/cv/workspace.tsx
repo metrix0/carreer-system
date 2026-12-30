@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, FileLock2, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { applicationContext, parseProfile, type Profile } from './profile';
+import { applicationContext } from './profile';
+import { draftFrom, type Draft } from './draft';
 import Preview from './preview';
 import styles from './cv.module.css';
 
 type State = { status: 'loading' | 'signedOut' | 'denied' | 'error' } |
-  { status: 'ready'; profile: Profile };
+  { status: 'ready'; profile: Draft };
 
 export default function CvWorkspace() {
   const context = applicationContext(useSearchParams().getAll('application_id'));
@@ -20,13 +21,13 @@ export default function CvWorkspace() {
     let controller: AbortController | undefined;
     async function load(signal: AbortSignal) {
       try {
-        const { data, error, status } = await supabase.rpc('get_cv_profile').abortSignal(signal);
+        const { data, error, status } = await supabase.rpc('get_cv_editor').abortSignal(signal);
         if (signal.aborted) return;
         if (error) {
           const denied = status === 401 || status === 403 || error.code === '42501';
           setState({ status: denied ? 'denied' : 'error' });
         } else {
-          setState({ status: 'ready', profile: parseProfile(data) });
+          setState({ status: 'ready', profile: draftFrom(data) });
         }
       } catch {
         if (!signal.aborted) setState({ status: 'error' });
@@ -36,7 +37,10 @@ export default function CvWorkspace() {
     // INITIAL_SESSION also covers direct visits to the static page. Schedule the
     // RPC outside the auth callback and discard results after sign-out/switch.
     let timer: number | undefined;
+    let currentUser: string | undefined;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session && currentUser === session.user.id) return;
+      currentUser = session?.user.id;
       window.clearTimeout(timer);
       controller?.abort();
       if (!session) {
@@ -74,7 +78,7 @@ export default function CvWorkspace() {
   return (
     <section className={styles.message}>
       <FileLock2 size={30}/>
-      <h1>CV preview</h1>
+      <h1>CV editor</h1>
       <p role={loading ? 'status' : 'alert'}>{message}</p>
       {!loading && <div>
         <a href="/"><ArrowLeft size={15}/> Dashboard</a>

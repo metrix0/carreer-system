@@ -1,8 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applicationContext, parseProfile } from '../app/cv/profile';
+import { draftFrom, webLink } from '../app/cv/draft';
 
 const base = { version: 1, updated_at: '2026-05-12T12:00:00Z' };
+
+test('editor maps only CV fields, keeps skill groups and isolates draft edits', () => {
+  const raw = {
+    ...base, headline: 'Engineer', summary: 'I build tools. Fluent in English.',
+    groups: { frontend: ['React', 'CSS', 'CSS'], backend: ['Go'], notes: ['PRIVATE'] },
+    phone: '000', email: 'test@example.org', average: '8.1', english: 'PRIVATE',
+    projects: [{name: 'Example', responsibilities: ['One', 'Two'], notes: 'PRIVATE'}],
+    source_documents: { text: 'PRIVATE' }, declarations: 'PRIVATE',
+  };
+  const draft = draftFrom(raw);
+  assert.equal(draft.emphasis, 'Fluent in English.');
+  assert.equal(draft.grade, 'Average: 8.1/10');
+  assert.deepEqual(draft.groups[0].items, ['React', 'CSS']);
+  assert.equal(draft.projects[0].details, 'One\nTwo');
+  assert.equal(draft.email, raw.email);
+  assert.doesNotMatch(JSON.stringify(draft), /PRIVATE/);
+  draft.groups[0].items.push('Vue');
+  assert.equal(raw.groups.frontend.includes('Vue'), false);
+  assert.equal(draftFrom(base).languages, '');
+});
+
+test('draft web links reject credentials and executable protocols', () => {
+  assert.equal(webLink('example.org/path'), 'https://example.org/path');
+  assert.equal(webLink('https://example.org/'), 'https://example.org/');
+  for (const link of ['javascript:alert(1)', 'data:text/html,test', 'https://user@example.org']) {
+    assert.equal(webLink(link), '');
+  }
+});
 
 test('CV accepts a single optional application UUID as context only', () => {
   const id = '4e27b0b7-23be-40ae-899b-56265566afed';

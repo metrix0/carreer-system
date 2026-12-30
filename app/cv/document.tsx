@@ -1,0 +1,128 @@
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import { Github, Linkedin } from 'lucide-react';
+import { webLink, type Draft } from './draft';
+import s from './cv.module.css';
+
+const label = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+
+function Link({url, children}: {url: string; children?: React.ReactNode}) {
+  const href = webLink(url);
+  const content = children || label(url);
+  return href ? <a href={href} target="_blank" rel="noreferrer">{content}</a> : <>{content}</>;
+}
+
+function Introduction({d}: {d: Draft}) {
+  const [failed, setFailed] = useState('');
+  return <>
+    <div className={s.identity}>
+      {d.photo && d.photo !== failed && <img src={d.photo} referrerPolicy="no-referrer" alt="" onError={() => setFailed(d.photo)}/>}
+      <div className={s.name}>{d.name}{d.flag && <svg viewBox="0 0 28 20" role="img" aria-label="Brazil">
+        <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
+        <circle cx="14" cy="10" r="5" fill="#002776"/><path stroke="white" fill="none" d="M9 8Q15 8 18 12"/>
+      </svg>}</div>
+      <div>{d.headline}</div>
+      <div className={s.contact}>
+        {d.phone && <span>{d.phone}</span>}
+        {d.portfolio && <span>Portfolio: <Link url={d.portfolio}/></span>}
+        {d.linkedin && <Link url={d.linkedin}><Linkedin aria-label="LinkedIn" className={s.linkedin}/></Link>}
+        {d.github && <Link url={d.github}><Github aria-label="GitHub" className={s.github}/></Link>}
+        {d.email && <span>{d.email}</span>}
+      </div>
+    </div>
+    {(d.summary || d.emphasis) && <>
+      <div className={s.band}>Summary</div>
+      <div className={s.summary}>{d.summary} <strong>{d.emphasis}</strong></div>
+    </>}
+    <div className={s.columns}>
+      <div>
+        <div className={s.band}>Tech stack</div>
+        {d.groups.map(({label, items}, i) => items.some(Boolean) &&
+          <div key={i} className={s.skills}>{label && <strong>{label}: </strong>}{items.filter(Boolean).join(', ')}</div>)}
+      </div>
+      <div>
+        <div className={s.band}>Education</div>
+        {d.education.map(({course, institution, period}, i) => <div className={s.study} key={i}>
+          <strong>{period}{period && (course || institution) && ' – '}</strong>{[course, institution].filter(Boolean).join(', ')}
+        </div>)}
+        {d.languages && <div className={s.extra}>{d.languages}</div>}
+        {d.grade && <div className={s.extra}>{d.grade}</div>}
+      </div>
+    </div>
+  </>;
+}
+
+function Bullets({text}: {text: string}) {
+  return text.split('\n').filter(line => line.trim()).map((line, i) =>
+    <div className={s.bullet} key={i}>• {line.replace(/^\s*•\s*/, '')}</div>);
+}
+
+function History({d}: {d: Draft}) {
+  const links = [d.portfolio, d.linkedin, d.github].filter(Boolean);
+  return <>
+    <div className={s.band}>Experience and projects</div>
+    {d.experience.map((job, i) => <div key={i} className={s.entry}>
+      <strong>{[job.period,job.role,job.employer].filter(Boolean).join(' — ')}</strong>
+      <Bullets text={job.details}/>
+    </div>)}
+    {d.projects.map((project, i) => <div key={i} className={s.entry}>
+      <strong><Link url={project.url}>{project.name}</Link>
+        {project.description && (project.name ? ' — ' : '') + project.description}</strong>
+      <Bullets text={project.details}/>
+      {project.stack && <div className={s.bullet}>• {project.stack}</div>}
+    </div>)}
+    {!!links.length && d.footer && <div className={s.footer}>{d.footer} {links.map((url, i) =>
+      <Fragment key={i}>{i === 0 ? '' : i === links.length - 1 ? ' or ' : ', '}<Link url={url}/></Fragment>)}</div>}
+  </>;
+}
+
+// Each CSS column is one printable area. The browser breaks between lines and
+// keeps headings together. Zoom scales the finished Letter page, never its text flow.
+function Sheets({d, first, scale, history, onCount}: {
+  d: Draft; first: number; scale: number; history?: boolean; onCount: (value: number) => void;
+}) {
+  const flow = useRef<HTMLDivElement>(null);
+  const [count, setCount] = useState(1);
+  useLayoutEffect(() => {
+    const node = flow.current!;
+    const measure = () => {
+      if (!node.clientWidth) return; // The phone editor hides the preview.
+      const pages = Math.max(1, Math.ceil((node.scrollWidth - 1) / node.clientWidth));
+      setCount(pages);
+      onCount(pages);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    return () => observer.disconnect();
+  }, [d, onCount]);
+  const content = history ? <History d={d}/> : <Introduction d={d}/>;
+  return Array.from({length: count}, (_, i) =>
+    <div className={s.frame} key={i} data-page={first+i} style={{width: 816*scale, height: 1056*scale}}>
+      <article className={s.sheet} aria-label={`Page ${first+i}`} style={{transform: 'scale('+scale+')'}}>
+        <div className={s.window}>
+          <div className={s.flow} ref={i === 0 ? flow : undefined} style={{transform: 'translateX(-'+i*100+'%)'}}>
+            {content}
+          </div>
+        </div>
+      </article>
+    </div>);
+}
+
+export default function Document({draft, zoom}: {draft: Draft; zoom: number}) {
+  const viewer = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(816);
+  const [intro, setIntro] = useState(1);
+  const [history, setHistory] = useState(1);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(viewer.current!);
+    return () => observer.disconnect();
+  }, []);
+  const scale = Math.min(1, Math.max(0.25, width/816)) * zoom / 100;
+  return <div className={s.viewer} ref={viewer} aria-label="CV pages" tabIndex={0}>
+    <Sheets d={draft} first={1} scale={scale} onCount={setIntro}/>
+    <Sheets d={draft} first={1 + intro} scale={scale} history onCount={setHistory}/>
+    <span className={s.end}>{intro + history} pages · US Letter</span>
+  </div>;
+}
