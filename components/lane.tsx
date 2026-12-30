@@ -1,11 +1,11 @@
 import {Fragment,useState} from 'react';
-import {ArrowDown,ArrowUp,Check,ChevronRight,ExternalLink,Flag,Inbox,Mail,Star} from 'lucide-react';
-import {dateFor,ordered,zone,type Entry,type Lane,type SortKey,type Job} from '@/lib/board';
+import {ArrowDown,ArrowUp,Check,CircleCheck,ChevronRight,ExternalLink,Flag,Inbox,Mail,Star} from 'lucide-react';
+import {dateFor,ordered,zone,type Action,type Entry,type Lane,type SortKey,type Job} from '@/lib/board';
 import {dateLabel,safeUrl} from '@/lib/model';
 import {sharedBrowserUrl} from '@/lib/shared-browser';
 import SubmissionDetails from './submission-details';
 
-type Props={lane:Lane;rows:Entry[];edit:(job:Job,receipt:boolean)=>void;archive:(job:Job)=>void};
+type Props={finish:(task:Action)=>void;lane:Lane;rows:Entry[];edit:(job:Job,receipt:boolean)=>void;archive:(job:Job)=>void};
 const fullDate=new Intl.DateTimeFormat('en-GB',{timeZone:zone,dateStyle:'medium'});
 function Timestamp({value}:{value?:string|null}){
   if(!value)return <>—</>;
@@ -14,13 +14,13 @@ function Timestamp({value}:{value?:string|null}){
 
 function Stars({value,manual}:{value:number|null;manual:boolean}){
   if(value==null)return <span title="Unrated">—</span>;
-  const text=value+' of 5 stars'+(manual?' · Manual only':'');
+  const text=value+' of 5 stars'+(manual?' · Owner submits':'');
   return <span className={'stars'+(manual?' manual':'')} aria-label={text} title={text}>
     <Star size={12} fill={value?'currentColor':'none'}/>{value}{manual&&<Flag size={10} fill="currentColor"/>}
   </span>;
 }
 
-function JobDetails({row,edit,archive}:{row:Entry}&Omit<Props,'rows'|'lane'>){
+function JobDetails({row,edit,archive,finish}:{row:Entry}&Omit<Props,'rows'|'lane'>){
   const {job,messages,flags}=row;
   const synthetic=job.source_key.startsWith("synthetic:");
   const url=safeUrl(job.source_url), shared=sharedBrowserUrl(job.source_url);
@@ -39,15 +39,19 @@ function JobDetails({row,edit,archive}:{row:Entry}&Omit<Props,'rows'|'lane'>){
       {job.deadline&&!job.submission_verified&&<div><dt>Deadline</dt><dd>{dateLabel(job.deadline)}</dd></div>}
     </dl>
     <div className="links">
-      {job.importance===5&&!job.submission_verified&&<span className="manual"><Flag size={12}/> Manual only</span>}
+      {job.importance===5&&!job.submission_verified&&<span className="manual"><Flag size={12}/> Owner submits{job.next_action&&' · '+job.next_action}</span>}
+      {!synthetic&&job.cv_id&&<a href={'/review-cv?id='+encodeURIComponent(job.cv_id)} target="_blank" rel="noreferrer">View CV <ExternalLink size={12}/></a>}
       {!synthetic&&url&&<a href={url} target="_blank" rel="noreferrer">Posting <ExternalLink size={12}/></a>}
       {!synthetic&&shared&&<a href={shared}>Shared browser</a>}
       {messages.map(t=><span key={t.id}>{synthetic?t.title:<a href={t.url} target="_blank" rel="noreferrer">{t.title} ↗</a>}{t.deadline?' · Due '+dateLabel(t.deadline):''}</span>)}
     </div>
+    {flags.map(t=><div key={t.id} className="item"><div><strong>{t.title}</strong>
+      <small>{t.responsible}{t.deadline?' · Due '+dateLabel(t.deadline):''} {t.notes}</small>
+      {!synthetic&&!t.positive_at&&safeUrl(t.url)&&<a href={safeUrl(t.url)} target="_blank" rel="noreferrer">Open ↗</a>}</div>
+      <button onClick={()=>finish(t)}>Done</button></div>)}
     <details className="more-info">
       <summary>Ver mais</summary>
       <dl className="extra">{extra.map(([k,v])=>v?<div key={k}><dt>{k}</dt><dd>{v}</dd></div>:null)}</dl>
-      {flags.filter(t=>!t.positive_at).map(t=><p key={t.id}>{t.responsible} · {t.title}{t.deadline?' · '+dateLabel(t.deadline):''}</p>)}
       <SubmissionDetails application={job}/>
       <div className="tools">
         <button onClick={()=>edit(job,false)}>Edit job</button>
@@ -57,7 +61,7 @@ function JobDetails({row,edit,archive}:{row:Entry}&Omit<Props,'rows'|'lane'>){
   </>;
 }
 
-export default function LaneTable({lane,rows,edit,archive}:Props){
+export default function LaneTable({lane,rows,edit,archive,finish}:Props){
   const jobs=lane==='Jobs';
   const [sort,setSort]=useState<{key:SortKey|null;asc:boolean}>({key:jobs?null:'date',asc:false});
   const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
@@ -95,12 +99,13 @@ export default function LaneTable({lane,rows,edit,archive}:Props){
       const open=expanded.has(job.id);
       const applied=job.submission_verified;
       const manual=job.importance===5&&!applied;
-      const start=jobs&&applied&&index>0&&!sorted[index-1].job.submission_verified;
+      const start=jobs&&applied&&(index===0||!sorted[index-1].job.submission_verified);
       return <Fragment key={job.id}>
-        <tr className={['summary',open?'open':'',start?'applied-start':''].join(' ')} onClick={()=>toggle(job.id)}>
-          <td><button aria-expanded={open} className="job" title={job.company} aria-label={job.company+' · '+job.position+(manual?' · Manual only':'')}><ChevronRight size={12}/><span>{job.company}</span></button></td>
+        {start&&<tr className="applied-divider"><td colSpan={6}><div><CircleCheck size={15}/>Applied <span>{sorted.length-index}</span></div></td></tr>}
+        <tr className={open?'summary open':'summary'} onClick={()=>toggle(job.id)}>
+          <td><button aria-expanded={open} className="job" title={job.company} aria-label={job.company+' · '+job.position+(manual?' · Owner submits':'')}><ChevronRight size={12}/><span>{job.company}</span></button></td>
           <td className="role" title={job.position}><span>{job.position}</span></td>
-          <td><Stars value={job.importance} manual={manual}/></td>
+          <td><Stars value={job.importance} manual={manual}/>{!manual&&row.flags.length>0&&<Flag className="action-flag" size={10} aria-label="Open action"/>}</td>
           {jobs&&<td className="source" title={job.portal??''}>{job.portal||'—'}</td>}
           {jobs&&<td className="date"><Timestamp value={job.created_at}/></td>}
           <td className="date">{jobs&&!applied&&job.outcome==='active'?
@@ -111,7 +116,7 @@ export default function LaneTable({lane,rows,edit,archive}:Props){
           {!jobs&&<td className="email-cell">{job.source_key.startsWith("synthetic:")?<span className="mail" title={messages[0].title}><Mail size={15}/></span>:<a className="mail" aria-label={'Open email from '+job.company} title={messages[0].title} href={messages[0].url} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()}><Mail size={15}/></a>}</td>}
         </tr>
         {open&&<tr><td colSpan={jobs?6:5} className="details">
-          <JobDetails {...{row,edit,archive}}/>
+          <JobDetails {...{row,edit,archive,finish}}/>
         </td></tr>}
       </Fragment>;
     })}

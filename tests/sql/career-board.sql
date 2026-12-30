@@ -12,7 +12,13 @@ begin
  insert into public.applications(source_key,company,position,importance,portal,contract_type,requirements,importance_reason,source_url,remote,eligibility)
  values(test_key,'Preview','Test',5,'sample','CLT','Test','Test','https://example.com','Remote','Eligible') returning id into j;
  if exists(select from private.apply_queue where id=j) then raise exception 'Manual job visible'; end if;
+ assert exists(select from private.review_queue where id=j);
+ update public.applications set source_data='{"review_ready_at":"test"}' where id=j;
+ assert not exists(select from private.review_queue where id=j);
  update public.applications set importance=0 where id=j;
+ assert not exists(select from private.apply_queue where id=j);
+ update public.applications set source_data='{}' where id=j;
+ assert not exists(select from private.review_queue where id=j);
  if not exists(select from private.apply_queue where id=j) then raise exception 'Zero incorrectly excluded'; end if;
  begin
   update public.applications set importance=6 where id=j;

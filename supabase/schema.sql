@@ -216,11 +216,14 @@ create policy owner_read on public.portal_sessions for select to authenticated
  using ((select private.is_owner()));
 
 -- Agent-facing preflight. Re-read before touching any form and before submission.
-create view private.apply_queue with (security_invoker=true) as
+create view private.eligible_forms with (security_invoker=true) as
  select a.id,a.importance,a.deadline,a.updated_at,a.portal,a.source_url
  from public.applications a
  where a.outcome='active' and a.stage='discovered' and not a.submission_verified
- and a.importance between 0 and 4 and a.responsible='Agent'
+ and ((a.importance between 0 and 4 and a.responsible='Agent')
+      or (a.importance=5 and a.responsible in ('Candidate','Agent')))
+ and a.source_key not like 'synthetic:%' and coalesce(a.source_data->>'synthetic','false')<>'true'
+ and not (a.source_data ? 'review_ready_at')
  and a.source_url ~ '^https?://[^[:space:]]+$'
  and nullif(btrim(a.portal),'') is not null
  and nullif(btrim(a.contract_type),'') is not null
@@ -230,7 +233,464 @@ create view private.apply_queue with (security_invoker=true) as
  and nullif(btrim(a.remote),'') is not null and nullif(btrim(a.salary),'') is not null
  and (a.deadline is null or a.deadline >= (now() at time zone 'America/Sao_Paulo')::date)
  and not (a.source_data ? 'submission_in_progress' or a.source_data ? 'duplicate_of')
+ and not exists (select 1 from public.tasks p where p.application_id=a.id and p.positive_at is not null)
  and not exists (select 1 from public.tasks t where t.application_id=a.id
    and t.status<>'completed' and t.responsible='Candidate' and t.notes not like '[dismissed]%');
+
+-- The submission queue can never include five-star jobs.
+create view private.apply_queue with (security_invoker=true) as
+ select * from private.eligible_forms where importance between 0 and 4;
+
+-- Five-star jobs allow form preparation and a live handoff only.
+create view private.review_queue with (security_invoker=true) as
+ select * from private.eligible_forms where importance=5;
+revoke all on private.eligible_forms,private.review_queue from public,anon,authenticated;
+grant select on private.eligible_forms,private.review_queue to service_role;
 revoke all on private.apply_queue from public,anon,authenticated;
 grant select on private.apply_queue to service_role;
+
+-- Trash is computed when the board is read. It never deletes rows or changes outcomes.
+-- Older tasks retain their actual creation, completion and inbound dates.
+alter table public.tasks add column updated_at timestamptz;
+create trigger touch_task before update on public.tasks
+ for each row when (old.* is distinct from new.*)
+ execute function private.touch_application();
+
+create view public.dashboard_jobs with (security_invoker=true) as
+with activity as (
+ select application_id,
+        max(greatest(created_at, updated_at, completed_at, positive_at)) as last_task_at,
+        bool_or(positive_at is not null) as followed
+ from public.tasks where application_id is not null group by application_id
+), jobs as (
+ select a.id, a.source_key, a.company, a.position, a.stage, a.outcome, a.salary,
+        a.remote, a.eligibility, a.deadline, a.source_url, a.next_action, a.responsible,
+        a.submitted_at, a.submission_verified, a.confirmation, a.notes, a.created_at,
+        a.updated_at, a.importance, a.portal, a.contract_type, a.requirements,
+        a.importance_reason, a.source_data->'submission_details' as submission_details,
+        greatest(a.updated_at, a.created_at, a.submitted_at, t.last_task_at) as last_activity_at,
+        a.submission_verified or coalesce(t.followed,false) as contacted
+ from public.applications a left join activity t on a.id=t.application_id
+)
+select jobs.*, contacted and last_activity_at <= now()-interval '1440 hours' as in_trash
+from jobs;
+revoke all on public.dashboard_jobs from public,anon,authenticated;
+grant select on public.dashboard_jobs to authenticated,service_role;
+
+-- Only the verified owner may change one named field in one of the two existing documents.
+-- An empty expected array means absent. [null] represents an explicitly stored null.
+create function private.write_knowledge_field(
+ p_identity boolean, p_key text, p_expected jsonb, p_replacement jsonb
+) returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ secret_id uuid;
+ doc jsonb;
+ actual jsonb;
+begin
+ if auth.uid() is null or not private.is_owner() then
+  raise exception 'Owner access required' using errcode='42501';
+ end if;
+ if p_identity is null or nullif(btrim(p_key),'') is null or
+    jsonb_typeof(p_replacement) is distinct from 'array' or jsonb_array_length(p_replacement)<>1 then
+  raise exception 'Invalid knowledge field' using errcode='22023';
+ end if;
+ select id into strict secret_id from vault.secrets
+ where name=case when p_identity then 'career_radar_candidate_identity' else 'career_radar_candidate_answers' end;
+ -- Vault owns the row. Lock via its setter, then compare the freshly decrypted field.
+ perform vault.update_secret(secret_id);
+ select decrypted_secret::jsonb into strict doc from vault.decrypted_secrets where id=secret_id;
+ if jsonb_typeof(doc) is distinct from 'object' then
+  raise exception 'Unexpected knowledge format' using errcode='22023';
+ end if;
+ actual:=case when doc ? p_key then jsonb_build_array(doc->p_key) else '[]'::jsonb end;
+ if actual is distinct from p_expected then
+  raise exception 'Field changed. Reload before saving.' using errcode='40001';
+ end if;
+ perform vault.update_secret(secret_id,jsonb_set(doc,array[p_key],p_replacement->0,true)::text);
+ return private.read_candidate_knowledge();
+end $$;
+revoke all on function private.write_knowledge_field(boolean,text,jsonb,jsonb) from public,anon;
+grant execute on function private.write_knowledge_field(boolean,text,jsonb,jsonb) to authenticated;
+
+create function public.save_knowledge_field(
+ p_identity boolean, p_key text, p_expected jsonb, p_replacement jsonb
+) returns jsonb language sql security invoker set search_path='' as $$
+ select private.write_knowledge_field(p_identity,p_key,p_expected,p_replacement)
+$$;
+revoke all on function public.save_knowledge_field(boolean,text,jsonb,jsonb) from public,anon;
+grant execute on function public.save_knowledge_field(boolean,text,jsonb,jsonb) to authenticated;
+
+-- Requires the existing owner gate and authenticated USAGE on private.
+-- Only scalar text and explicit string lists may cross the Vault boundary.
+create function private.cv_text(value jsonb)
+returns text language sql immutable strict security invoker set search_path = '' as $$
+  select case when jsonb_typeof(value) = 'string' then nullif(btrim(value #>> '{}'), '') end
+$$;
+
+create function private.cv_strings(value jsonb)
+returns jsonb language sql immutable security invoker set search_path = '' as $$
+  select case when jsonb_typeof(value) = 'array'
+    then jsonb_path_query_array(value, 'strict $[*] ? (@.type() == "string")')
+    else '[]'::jsonb end
+$$;
+
+revoke all on function private.cv_text(jsonb), private.cv_strings(jsonb) from public, anon, authenticated;
+
+-- Preserve both owner RPCs. Reuse their approved projections behind a separate job-scoped gate.
+create function private.project_cv_profile()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  k jsonb;
+  modified timestamptz;
+begin
+  select decrypted_secret::jsonb, updated_at into k, modified
+  from vault.decrypted_secrets where name = 'career_radar_candidate_answers';
+
+  if jsonb_typeof(k) is distinct from 'object' then
+    raise exception 'Candidate Knowledge unavailable' using errcode = 'P0002';
+  end if;
+
+  return jsonb_strip_nulls(jsonb_build_object(
+    'version', 1,
+    'updated_at', modified,
+    'name', private.cv_text(k->'candidate'),
+    'summary', private.cv_text(k#>'{background,en}'),
+    'city', private.cv_text(k#>'{location,city}'),
+    'country', private.cv_text(k#>'{location,country}'),
+    'portfolio', private.cv_text(k#>'{contact,portfolio}'),
+    'linkedin', private.cv_text(k#>'{contact,linkedin}'),
+    'github', private.cv_text(k#>'{contact,github}'),
+    'experience', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'role', private.cv_text(item->'role'),
+        'employer', private.cv_text(item->'employer'),
+        'period', private.cv_text(item->'period'),
+        'responsibilities', private.cv_strings(item->'responsibilities')
+      ) order by pos)
+      from jsonb_array_elements(case when jsonb_typeof(k->'employment_history') = 'array'
+        then k->'employment_history' else '[]'::jsonb end) with ordinality as jobs(item,pos)
+      where jsonb_typeof(item) = 'object'
+    ), '[]'::jsonb),
+    'projects', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', private.cv_text(item->'name'),
+        'description', private.cv_text(item->'description'),
+        'stack', private.cv_strings(item->'stack')
+      ) order by pos)
+      from jsonb_array_elements(case when jsonb_typeof(k->'projects') = 'array'
+        then k->'projects' else '[]'::jsonb end) with ordinality as projects(item,pos)
+      where jsonb_typeof(item) = 'object'
+    ), '[]'::jsonb),
+    'education', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'course', private.cv_text(item->'course'),
+        'institution', private.cv_text(item->'institution'),
+        'period', private.cv_text(item->'period')
+      ) order by pos)
+      from jsonb_array_elements(case when jsonb_typeof(k->'education_history') = 'array'
+        then k->'education_history' else '[]'::jsonb end) with ordinality as schools(item,pos)
+      where jsonb_typeof(item) = 'object'
+    ), '[]'::jsonb),
+    'skills', private.cv_strings(k#>'{skills,programming_languages}')
+      || private.cv_strings(k#>'{skills,frontend}')
+      || private.cv_strings(k#>'{skills,backend}')
+      || private.cv_strings(k#>'{skills,databases}')
+      || private.cv_strings(k#>'{skills,tools_and_infrastructure}')
+      || private.cv_strings(k#>'{skills,ai_and_llms}'),
+    'english', private.cv_text(k#>'{languages,english}'),
+    'spanish', private.cv_text(k#>'{languages,spanish}')
+  ));
+end $$;
+revoke all on function private.project_cv_profile() from public,anon,authenticated,service_role;
+
+create or replace function private.read_cv_profile()
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+  if auth.uid() is null or private.is_owner() is not true then
+    raise exception 'Workspace owner required' using errcode = '42501';
+  end if;
+  return private.project_cv_profile();
+end $$;
+
+create function private.project_cv_editor()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  k jsonb;
+  profile jsonb;
+  doc text;
+  headline text;
+  intro text;
+begin
+  profile := private.project_cv_profile() - array['english','spanish','skills','summary'];
+  select decrypted_secret::jsonb into strict k from vault.decrypted_secrets
+    where name = 'career_radar_candidate_answers';
+
+  -- Extract only the title line and delimited summary from the saved English CV.
+  -- No raw source text, historic contacts or free-form language notes leave Vault.
+  doc := k#>>'{source_documents,cv_en,text}';
+  headline := btrim(split_part(replace(doc, E'\r', ''), E'\n', 2));
+  intro := btrim(regexp_replace(substring(doc from 'SUMMARY(.+?)TECH STACK'), '[[:space:]]+', ' ', 'g'));
+
+  return profile || jsonb_strip_nulls(jsonb_build_object(
+    'headline', case when length(headline) between 1 and 160 and headline like '%|%'
+      and headline not like '%@%' then headline end,
+    'summary', case when length(intro) between 1 and 1200 and intro not like '%@%' then intro end,
+    'phone', private.cv_text(k#>'{contact,phone}'),
+    'email', private.cv_text(k#>'{contact,recruitment_email}'),
+    'average', case when jsonb_typeof(k#>'{education,average_self_reported_out_of_10}') = 'number'
+      then k#>>'{education,average_self_reported_out_of_10}' end,
+    'groups', jsonb_build_object(
+      'frontend', private.cv_strings(k#>'{skills,frontend}'),
+      'backend', private.cv_strings(k#>'{skills,backend}'),
+      'databases', private.cv_strings(k#>'{skills,databases}'),
+      'programming', private.cv_strings(k#>'{skills,programming_languages}'),
+      'tools', private.cv_strings(k#>'{skills,tools_and_infrastructure}') || private.cv_strings(k#>'{skills,integrations}'),
+      'ai', private.cv_strings(k#>'{skills,ai_and_llms}')
+    ),
+    'projects', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', private.cv_text(item->'name'),
+        'description', private.cv_text(item->'description'),
+        'url', private.cv_text(item->'url'),
+        'stack', private.cv_strings(item->'stack'),
+        'responsibilities', private.cv_strings(item->'responsibilities')
+      ) order by pos)
+      from jsonb_array_elements(case when jsonb_typeof(k->'projects') = 'array'
+        then k->'projects' else '[]'::jsonb end) with ordinality as projects(item,pos)
+      where jsonb_typeof(item) = 'object'
+    ), '[]'::jsonb)
+  ));
+end $$;
+revoke all on function private.project_cv_editor() from public,anon,authenticated,service_role;
+
+create or replace function private.read_cv_editor()
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+  if auth.uid() is null or private.is_owner() is not true then
+    raise exception 'Workspace owner required' using errcode = '42501';
+  end if;
+  return private.project_cv_editor();
+end $$;
+
+-- Private grants bind one short-lived secret to one active claim, job and revision.
+create table private.cv_grants(
+ application_id uuid primary key references public.applications(id) on delete cascade,
+ run_id uuid not null, ticket_hash bytea not null unique,
+ job_revision timestamptz not null, profile_revision timestamptz not null, expires_at timestamptz not null
+);
+alter table private.cv_grants enable row level security;
+revoke all on private.cv_grants from public,anon,authenticated;
+
+create table public.application_cvs(
+ id uuid primary key, application_id uuid not null references public.applications(id),
+ created_at timestamptz not null default now(),
+ job_revision timestamptz not null, profile_revision timestamptz not null,
+ locale text not null, pdf_base64 text not null
+);
+create index application_cvs_job on public.application_cvs(application_id,created_at desc);
+alter table public.application_cvs enable row level security;
+revoke all on public.application_cvs from public,anon,authenticated;
+grant select on public.application_cvs to authenticated;
+create policy owner_cv_read on public.application_cvs for select to authenticated using ((select private.is_owner()));
+
+create function private.issue_cv_ticket(p_job uuid,p_run uuid)
+returns text language plpgsql security definer set search_path='' as $$
+declare
+ ticket text:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
+begin
+ insert into private.cv_grants(application_id,run_id,ticket_hash,job_revision,profile_revision,expires_at)
+ select f.id,p_run,sha256(convert_to(ticket,'UTF8')),f.updated_at,s.updated_at,
+        least(c.expires_at,clock_timestamp()+interval '5 minutes')
+ from private.eligible_forms f
+ join private.recruiting_claims c on c.resource='application:'||f.id::text
+ cross join vault.secrets s
+ where f.id=p_job and c.run_id=p_run and c.expires_at>clock_timestamp()
+   and s.name='career_radar_candidate_answers'
+ on conflict(application_id) do update set
+   run_id=excluded.run_id,ticket_hash=excluded.ticket_hash,job_revision=excluded.job_revision,
+   profile_revision=excluded.profile_revision,expires_at=excluded.expires_at;
+ if not found then raise exception 'Eligible job and active claim required' using errcode='42501'; end if;
+ return ticket;
+end $$;
+revoke all on function private.issue_cv_ticket(uuid,uuid) from public,anon,authenticated;
+grant execute on function private.issue_cv_ticket(uuid,uuid) to service_role;
+
+-- No schema access to private or Vault for the client. This helper has one narrow caller.
+create schema cv_exchange;
+revoke all on schema cv_exchange from public;
+grant usage on schema cv_exchange to anon;
+create function cv_exchange.exchange(p_job uuid,p_ticket text,p_version uuid,p_pdf text,p_locale text)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ g private.cv_grants;
+ payload jsonb;
+begin
+ if length(p_ticket) is distinct from 64 then
+  raise exception 'Invalid or expired CV grant' using errcode='42501';
+ end if;
+ select * into g from private.cv_grants
+ where application_id=p_job and ticket_hash=sha256(convert_to(p_ticket,'UTF8')) for update;
+ if not found or g.expires_at<=clock_timestamp() or not exists (
+   select from private.eligible_forms f join private.recruiting_claims c on c.resource='application:'||f.id::text
+   where f.id=p_job and f.updated_at=g.job_revision and c.run_id=g.run_id and c.expires_at>clock_timestamp()
+ ) or not exists (
+   select from vault.secrets where name='career_radar_candidate_answers' and updated_at=g.profile_revision
+ ) then
+  raise exception 'Invalid or expired CV grant' using errcode='42501';
+ end if;
+ if p_pdf is null and p_version is null then
+  select jsonb_build_object('job',jsonb_build_object(
+   'id',a.id,'updated_at',a.updated_at,'company',a.company,'position',a.position,
+   'requirements',a.requirements,'description',a.source_data->'description','importance',a.importance),
+   'profile',private.project_cv_profile(),'editor',private.project_cv_editor())
+  into strict payload from public.applications a where a.id=p_job and a.updated_at=g.job_revision;
+  if (payload#>>'{profile,updated_at}')::timestamptz is distinct from g.profile_revision then
+    raise exception 'Profile changed' using errcode='40001';
+  end if;
+  return payload;
+ end if;
+ if p_version is null or p_locale is null or p_locale not in ('en','pt-BR') or
+    p_pdf is null or length(p_pdf)>8000000 or left(p_pdf,7)<>'JVBERi0' or
+    position(convert_to('%%EOF','UTF8') in decode(p_pdf,'base64'))=0 then
+  raise exception 'Invalid CV output' using errcode='22023';
+ end if;
+ insert into public.application_cvs(id,application_id,job_revision,profile_revision,locale,pdf_base64)
+ values(p_version,p_job,g.job_revision,g.profile_revision,p_locale,p_pdf);
+ delete from private.cv_grants where application_id=p_job;
+ return jsonb_build_object('version_id',p_version);
+end $$;
+revoke all on function cv_exchange.exchange(uuid,text,uuid,text,text) from public,anon,authenticated;
+grant execute on function cv_exchange.exchange(uuid,text,uuid,text,text) to anon;
+
+create function public.exchange_apply_cv(p_job uuid,p_ticket text,p_version uuid,p_pdf text,p_locale text)
+returns jsonb language sql security invoker set search_path='' as $$
+ select cv_exchange.exchange(p_job,p_ticket,p_version,p_pdf,p_locale)
+$$;
+revoke all on function public.exchange_apply_cv(uuid,text,uuid,text,text) from public,authenticated;
+grant execute on function public.exchange_apply_cv(uuid,text,uuid,text,text) to anon;
+
+revoke all on function private.read_cv_profile() from public, anon;
+grant execute on function private.read_cv_profile() to authenticated;
+
+create function public.get_cv_profile()
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select private.read_cv_profile()
+$$;
+
+revoke all on function public.get_cv_profile() from public, anon;
+grant execute on function public.get_cv_profile() to authenticated;
+
+-- Dedicated editor projection. Keep the automation API and its contact exclusions unchanged.
+
+
+revoke all on function private.read_cv_editor() from public, anon;
+grant execute on function private.read_cv_editor() to authenticated;
+
+create function public.get_cv_editor()
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select private.read_cv_editor()
+$$;
+revoke all on function public.get_cv_editor() from public, anon;
+grant execute on function public.get_cv_editor() to authenticated;
+
+-- UI-only overlay on the existing editor. No new stored profile and no change
+-- to the RPCs used for automated applications or the customization service.
+create function private.read_cv_editor_languages()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  base jsonb;
+  pt text;
+  en text;
+  headline text;
+  intro text;
+  history text;
+  schools text;
+  item jsonb;
+  reading text;
+  heading text;
+  parts text[];
+  points jsonb;
+  idx int;
+  pos int;
+  english jsonb;
+begin
+  if auth.uid() is null or private.is_owner() is not true then
+    raise exception 'Workspace owner required' using errcode = '42501';
+  end if;
+  base := private.read_cv_editor();
+  english := jsonb_build_object('education', base->'education', 'experience', base->'experience', 'projects', base->'projects');
+  select replace(private.cv_text(k#>'{source_documents,cv_pt_br,text}'), E'\r',''),
+         replace(private.cv_text(k#>'{source_documents,cv_en,text}'), E'\r','')
+  into strict pt, en from (
+    select decrypted_secret::jsonb k from vault.decrypted_secrets where name='career_radar_candidate_answers'
+  ) source;
+
+  headline := btrim(split_part(pt, E'\n', 2));
+  intro := btrim(regexp_replace(substring(pt from 'RESUMO(.+?)TECH STACK'), '[[:space:]]+', ' ', 'g'));
+
+  -- The structured records are in Portuguese. Only overlay recognized English
+  -- fields from the saved CV. Never return either document or its contact block.
+  history := substring(en from 'EXPERIENCE AND PROJECTS[[:space:]]+(.+?)[[:space:]]+More projects in ');
+  if history is not null and length(history) <= 16000 then
+    foreach reading in array regexp_split_to_array(history, E'\\n(?=[0-9]{4}(?: until now|[–-][0-9]{4}) [–—]|[^•\\n]{1,48} [–—] [^\\n]+(?:\\n•|$))') loop
+      heading := btrim(split_part(reading, E'\n', 1));
+      if reading like '%@%' or length(heading) > 180 then continue; end if;
+      parts := regexp_split_to_array(heading, ' [–—] *');
+      if cardinality(parts) < 2 then continue; end if;
+      select coalesce(jsonb_agg(line order by ord),'[]'::jsonb) into points
+      from (
+        select btrim(regexp_replace(v,'[[:space:]]+',' ','g')) line, ord
+        from regexp_split_to_table(substr(reading,length(heading)+2),'•') with ordinality as lines(v,ord)
+      ) cleaned where length(line) between 1 and 600;
+
+      if parts[1] ~ '^[0-9]{4}( until now|[–-][0-9]{4})$' then
+        select min(n)-1 into idx from jsonb_array_elements(base->'experience') with ordinality j(v,n)
+          where regexp_replace(v->>'period','[^0-9]','','g') = regexp_replace(parts[1],'[^0-9]','','g')
+          having count(*)=1;
+        if idx is null then continue; end if;
+        item := base->'experience'->idx;
+        english := jsonb_set(english,array['experience',idx::text],item || jsonb_build_object(
+          'role',parts[2], 'period',parts[1], 'employer',coalesce(parts[3],''),
+          'responsibilities',case when jsonb_array_length(points)>0 then points else item->'responsibilities' end));
+      else
+        select min(n)-1 into idx from jsonb_array_elements(base->'projects') with ordinality j(v,n)
+          where starts_with(lower(parts[1]),lower(v->>'name')) and length(v->>'name')>0 having count(*)=1;
+        if idx is null then continue; end if;
+        item := base->'projects'->idx;
+        english := jsonb_set(english,array['projects',idx::text],item || jsonb_build_object(
+          'description',parts[2],
+          'responsibilities',case when jsonb_array_length(points)>0 then points else item->'responsibilities' end));
+      end if;
+    end loop;
+  end if;
+
+  -- Match the right-hand education column by the degree's date range.
+  select string_agg(btrim(substring(l from ' {6,}([^ ].*)$')), ' ' order by ord)
+    into schools from regexp_split_to_table(substring(en from 'TECH STACK +EDUCATION(.+?)EXPERIENCE AND PROJECTS'), E'\n')
+      with ordinality as lines(l,ord);
+  for item, pos in select v,n-1 from jsonb_array_elements(base->'education') with ordinality e(v,n) loop
+    heading := replace(item->>'period','–','-');
+    if heading ~ '^[0-9]{4}-[0-9]{4}$' and strpos(schools,heading || ' – ') > 0 then
+      reading := split_part(split_part(schools,heading || ' – ',2),',',1);
+      if length(reading) between 2 and 100 and reading !~ '[@0-9]' then
+        english := jsonb_set(english,array['education',pos::text,'course'],to_jsonb(reading));
+      end if;
+    end if;
+  end loop;
+
+  return base || jsonb_build_object(
+    'en', english,
+    'pt', jsonb_strip_nulls(jsonb_build_object(
+      'headline',case when length(headline) between 1 and 160 and headline like '%|%' and headline not like '%@%' then headline end,
+      'summary',case when length(intro) between 1 and 1200 and intro not like '%@%' then intro end
+    )));
+end $$;
+
+revoke all on function private.read_cv_editor_languages() from public, anon;
+grant execute on function private.read_cv_editor_languages() to authenticated;
+create function public.get_cv_editor_languages()
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select private.read_cv_editor_languages()
+$$;
+revoke all on function public.get_cv_editor_languages() from public, anon;
+grant execute on function public.get_cv_editor_languages() to authenticated;

@@ -1,6 +1,9 @@
 import { safeUrl, type Application, type Task } from './model';
 
 export type Job = Application & {
+  cv_id?: string;
+  in_trash?: boolean;
+  last_activity_at?: string;
   importance: number | null;
   portal: string | null;
   contract_type: string | null;
@@ -52,7 +55,7 @@ export function portalHealth(portals:Portal[],failed:boolean,now=Date.now()){
   return {issues, warning:failed||issues.length>0};
 }
 
-export function entries(board: Board, archive: boolean, query: string, stars: string) {
+export function entries(board: Board, archive: boolean, query: string, stars: string, trash = false) {
   const rows: Record<Lane, Entry[]> = {Jobs:[],'Followed up':[]};
   const tasks = new Map<string, Action[]>();
   for (const t of board.actions) {
@@ -62,7 +65,7 @@ export function entries(board: Board, archive: boolean, query: string, stars: st
     tasks.set(t.application_id,list);
   }
   for (const job of board.jobs) {
-    if ((job.outcome !== 'active') !== archive) continue;
+    if (trash ? !job.in_trash : job.in_trash || (job.outcome !== 'active') !== archive) continue;
     if (stars && String(job.importance) !== stars) continue;
     const linked = tasks.get(job.id) ?? [];
     if (![job.company,job.position,job.portal,job.requirements,job.source_url,...linked.map(t=>t.title)].join(' ').toLowerCase().includes(query.trim().toLowerCase())) continue;
@@ -73,6 +76,11 @@ export function entries(board: Board, archive: boolean, query: string, stars: st
     rows.Jobs.push(row);
   }
   return rows;
+}
+
+export function flaggedRows(rows: Record<Lane, Entry[]>) {
+  const Jobs=rows.Jobs.filter(({job,flags})=>flags.length || (job.importance===5 && !job.submission_verified && job.outcome==='active'));
+  return {Jobs,'Followed up':Jobs.filter(row=>row.messages.length)};
 }
 
 export function dateFor(row: Entry, lane: Lane) {

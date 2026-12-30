@@ -1,0 +1,62 @@
+import {useState} from 'react';
+import {Plus,X} from 'lucide-react';
+import {knowledgeLabel,type KnowledgeValue} from '@/lib/knowledge';
+
+const types=['Text','Number','Yes / No','List','Group','Not provided'];
+export function blank(type:string):KnowledgeValue{
+  switch(type){
+    case 'Number':return 0;
+    case 'Yes / No':return false;
+    case 'List':return [];
+    case 'Group':return {};
+    case 'Not provided':return null;
+    default:return '';
+  }
+}
+export function FieldType({type,change}:{type:string;change:(type:string)=>void}){
+  return <select aria-label="Value type" value={type} onChange={e=>change(e.target.value)}>
+    {types.map(t=><option key={t}>{t}</option>)}
+  </select>;
+}
+
+type Props={label:string;value:KnowledgeValue;change:(v:KnowledgeValue)=>void;fixed?:boolean};
+export default function KnowledgeEditor({label,value,change,fixed}:Props){
+  const [key,setKey]=useState(''),[type,setType]=useState('Text');
+  if(value===null)return <FieldType type="Not provided" change={t=>change(blank(t))}/>;
+  if(typeof value==='boolean')return <select aria-label={label} value={String(value)} onChange={e=>change(e.target.value==='true')}>
+    <option value="true">Yes</option><option value="false">No</option>
+  </select>;
+  if(typeof value==='number')return <input aria-label={label} type="number" step="any" required key={label} defaultValue={value}
+    onChange={e=>{if(Number.isFinite(e.target.valueAsNumber))change(e.target.valueAsNumber);}}/>;
+  if(typeof value==='string')return <textarea aria-label={label} rows={Math.min(10,Math.max(1,Math.ceil(value.length/75),value.split('\n').length))} value={value} onChange={e=>change(e.target.value)}/>;
+  const list=Array.isArray(value);
+  const name=key.trim();
+  const duplicate=!list&&Object.hasOwn(value,name);
+  const add=()=>{
+    if(duplicate)return;
+    if(list)change([...value,blank(type)]);
+    else if(name&&!duplicate)change({...value,[name]:blank(type)});
+    setKey('');
+  }
+  return <div className="k-tree">
+    {Object.entries(value).map(([k,item])=>{
+      const title=list?'Item '+(Number(k)+1):knowledgeLabel(k);
+      return <div className="k-child" key={list?k+":"+value.length:k}>
+        <div className="k-line"><strong>{title}</strong>
+          {!fixed&&<button className="plain" type="button" title={'Remove '+title} aria-label={'Remove '+title} onClick={()=>{
+            if(list)change(value.filter((_,i)=>i!==Number(k)));
+            else change(Object.fromEntries(Object.entries(value).filter(([field])=>field!==k)));
+          }}><X size={14}/></button>}
+        </div>
+        <KnowledgeEditor label={title} value={item} change={next=>change(list?value.map((v,i)=>i===Number(k)?next:v):{...value,[k]:next})}/>
+      </div>;
+    })}
+    {!fixed&&<div className="k-add">
+      {!list&&<input aria-label={'New field in '+label} placeholder="New field name" ref={el=>{el?.setCustomValidity(name?"Add this field or clear its name before saving.":"");}} value={key} onChange={e=>setKey(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();add();}}}/>}
+      <FieldType type={type} change={setType}/>
+      <button type="button" disabled={!list&&(!name||duplicate)} onClick={add}><Plus size={15}/>{list?'Add item':'Add field'}</button>
+      {duplicate&&<small>Field already exists.</small>}
+    </div>}
+  </div>;
+}

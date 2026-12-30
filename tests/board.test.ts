@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {entries,ordered,portalHealth,progress,pages,sessionState} from '../lib/board';
+import {entries,flaggedRows,ordered,portalHealth,progress,pages,sessionState} from '../lib/board';
 import {preview} from './preview';
 
 test('unrated and zero remain distinct in Gather and sort after five',()=>{
@@ -105,4 +105,27 @@ test('a positive reply never removes the job or supplies a missing application d
   assert.equal(rows.Jobs.length,1);
   assert.equal(rows['Followed up'].length,1);
   assert.equal(rows.Jobs[0].job.submitted_at,null);
+});
+
+test('Trash is separate from both job statuses, including linked follow-ups',()=>{
+  const b=preview();
+  b.jobs[9].in_trash=true;
+  b.jobs[15].in_trash=true;
+  for(const archive of [true,false]){
+    const rows=entries(b,archive,'','');
+    assert.ok(!rows.Jobs.some(x=>x.job.in_trash));
+    assert.ok(!rows['Followed up'].some(x=>x.job.in_trash));
+  }
+  assert.equal(entries(b,false,'','',true).Jobs.length,2);
+  assert.equal(entries(b,false,'Supabase','4',true)['Followed up'].length,1);
+});
+
+test('flags combine manual applications and pending actions only once per job',()=>{
+  const b=preview();
+  const t=b.actions[0];
+  b.actions=[t,{...t,id:'second'},{...b.actions[1],status:'completed'},{...b.actions[2],notes:'[dismissed]'}];
+  const rows=flaggedRows(entries(b,false,'',''));
+  assert.deepEqual(rows.Jobs.map(x=>x.job.company),['Linear','Supabase','Webflow']);
+  assert.equal(rows['Followed up'].length,1);
+  assert.equal(flaggedRows(entries(b,false,'','5')).Jobs.length,2);
 });

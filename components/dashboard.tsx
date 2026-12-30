@@ -1,12 +1,11 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {BookOpen,Flag,LogOut,Plus,Radar,RefreshCw,Wifi,WifiOff} from 'lucide-react';
+import {BookOpen,Flag,LogOut,Plus,Radar,RefreshCw,Trash2,Undo2,Wifi,WifiOff} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
-import {entries,lanes,portalHealth,sessionState,type Board,type Job,type Action} from '@/lib/board';
+import {entries,flaggedRows,lanes,progress,portalHealth,sessionState,type Board,type Job,type Action} from '@/lib/board';
 import {dateLabel,safeUrl,sortTasks} from '@/lib/model';
 import {completeAction,loadBoard,saveJob} from '@/lib/tracker';
 import Dialog from './dialog';
-import Knowledge from './knowledge';
 import JobForm from './job-form';
 import LaneTable from './lane';
 import Filters from './filters';
@@ -30,7 +29,8 @@ function Workspace(){
   const [sync,setSync]=useState<'initial'|'ok'|'failed'>('initial');
   const [error,setError]=useState(''),[loading,setLoading]=useState(true);
   const [query,setQuery]=useState(''),[stars,setStars]=useState(''),[archive,setArchive]=useState(false);
-  const [panel,setPanel]=useState<'knowledge'|'flags'|'sessions'|null>(null);
+  const [panel,setPanel]=useState<'sessions'|null>(null);
+  const [flagged,setFlagged]=useState(false),[trash,setTrash]=useState(false);
   const [form,setForm]=useState<{job:Job|null;receipt:boolean}|null>(null);
   const generation=useRef(0);
   const refresh=useCallback(async()=>{
@@ -53,8 +53,8 @@ function Workspace(){
     if(changes.source_url&&board.jobs.some(j=>j.id!==job?.id&&safeUrl(j.source_url)===changes.source_url))throw new Error('This posting is already registered.');
     const updated=await saveJob(job,changes);
     generation.current++;setLoading(false);
-    setBoard(b=>({...b,jobs:job?b.jobs.map(j=>j.id===updated.id?updated:j):[updated,...b.jobs]}));
-    if(!job){setArchive(false);setStars('');setQuery('');}
+    setBoard(b=>({...b,jobs:job?b.jobs.map(j=>j.id===updated.id?{...updated,cv_id:j.cv_id}:j):[updated,...b.jobs]}));
+    if(!job){setTrash(false);setFlagged(false);setArchive(false);setStars('');setQuery('');}
   }
 
   async function archiveJob(job:Job){
@@ -70,16 +70,28 @@ function Workspace(){
     }catch(e){setError(e instanceof Error?e.message:'Could not complete action.');setPanel(null);}
   }
 
-  const rows=entries(board,archive,query,stars);
-  const manual=board.jobs.filter(j=>j.importance===5&&!j.submission_verified&&j.outcome==='active');
-  const flags=sortTasks(board.actions.filter(t=>t.status!=='completed'&&!t.notes.startsWith('[dismissed]')));
+  async function restore(job:Job){
+    try{await save(job,{updated_at:new Date().toISOString()});}
+    catch(e){setError(e instanceof Error?e.message:'Could not restore this job.');}
+  }
+
+  const {month}=progress(board.jobs);
+  const all=entries(board,archive,query,stars,trash);
+  const flaggedJobs=flaggedRows(all);
+  const unlinked=archive||stars?[]:sortTasks(board.actions.filter(t=>!t.application_id&&t.status!=='completed'&&!t.notes.startsWith('[dismissed]')&&t.title.toLowerCase().includes(query.trim().toLowerCase())));
+  const flagCount=flaggedJobs.Jobs.length+unlinked.length;
+  const rows=flagged?flaggedJobs:all;
   const portals=board.portals;
   const {issues,warning}=portalHealth(portals,sync==='failed');
   const close=()=>setPanel(null);
   return <>
     <header><Brand/>
+      <div className="monthly-goal" title="Verified applications this month · São Paulo time">
+        <span>This month <strong>{sync==='initial'?'…':month} / 200</strong></span>
+        <progress aria-label="Monthly application goal" max={200} value={Math.min(month,200)}/>
+      </div>
       <div className="tools">
-        <button onClick={()=>setPanel('knowledge')}><BookOpen size={16}/>Knowledge</button>
+        <a className="nav-button" href="/knowledge"><BookOpen size={16}/>Knowledge</a>
         <GenerateCv jobs={board.jobs}/>
         <button className="plain" title="Sign out" aria-label="Sign out" onClick={async()=>{
           if((await supabase.auth.signOut()).error)setError('Could not sign out. Try again.');
@@ -100,29 +112,39 @@ function Workspace(){
         </div>
         <div className="tools">
           <button aria-label="Refresh" disabled={loading} onClick={refresh}><RefreshCw size={15}/></button>
-          <Filters {...{query,stars,archive,setQuery,setStars,setArchive}}/>
-          <button onClick={()=>setPanel('flags')}><Flag size={15}/>Flags {manual.length+flags.length}</button>
+          <Filters {...{query,stars,archive,trash,setQuery,setStars,setArchive}}/>
+          {!trash&&<button className="flag-filter" aria-label={'Flagged jobs and actions, '+flagCount} title="Filter flagged jobs and actions" aria-pressed={flagged}
+            onClick={()=>setFlagged(!flagged)}><Flag size={15} fill={flagged?'currentColor':'none'}/>{flagCount}</button>}
+          <button aria-label="Trash" title="Trash" aria-pressed={trash} onClick={()=>{setFlagged(false);setTrash(!trash);}}><Trash2 size={16}/></button>
           <button className="primary" onClick={()=>setForm({job:null,receipt:false})}><Plus size={16}/>Add job</button>
         </div>
       </div>
       {error&&<p role="alert">{error}</p>}
-      {sync==='initial'?<p role="status">Loading jobs…</p>:<div className="board">{lanes.map(lane=>
-        <LaneTable key={lane} lane={lane} rows={rows[lane]} edit={(job,receipt)=>setForm({job,receipt})} archive={archiveJob}/>
+      {flagged&&unlinked.length>0&&<section className="lane standalone">
+        <h2>Unmatched actions</h2>
+        {unlinked.map(t=><div key={t.id} className="item"><div>{t.title}<small>{t.responsible} · {dateLabel(t.deadline)} {t.notes}</small>
+          {!t.gmail_thread_id?.startsWith('synthetic_')&&safeUrl(t.url)&&<a href={safeUrl(t.url)} target="_blank" rel="noreferrer">Open ↗</a>}</div>
+          <button onClick={()=>finish(t)}>Done</button></div>)}
+      </section>}
+      {sync==='initial'?<p role="status">Loading jobs…</p>:trash?<section className="lane standalone">
+        <div className="tools"><Trash2 size={17}/><h2>Trash</h2><span className="count">{rows.Jobs.length}</span>
+          <button className="plain" onClick={()=>setTrash(false)}>Back to jobs</button></div>
+        <p>Applications and positive replies move here after 60 days without updates. Restoring keeps the job’s previous status.</p>
+        {!rows.Jobs.length&&<p className="empty">{stars||query?'No matching jobs in Trash.':'Trash is empty.'}</p>}
+        {rows.Jobs.map(({job})=><div key={job.id} className="item">
+          <div><strong>{job.company}</strong> · {job.position}
+            <small>Last update {new Date(job.last_activity_at??job.updated_at).toLocaleDateString('en-GB')} · {job.outcome==='active'?'Active':'Archive'}</small></div>
+          <button onClick={()=>restore(job)}><Undo2 size={14}/>Restore</button>
+        </div>)}
+      </section>:<div className="board">{lanes.map(lane=>
+        <LaneTable key={lane} lane={lane} rows={rows[lane]} edit={(job,receipt)=>setForm({job,receipt})} archive={archiveJob} finish={finish}/>
       )}</div>}
     </main>
-    {panel==='knowledge'&&<Knowledge onClose={close}/>}
     {panel==='sessions'&&<Dialog title="Portal sessions" onClose={close}>
       {sync==='failed'&&<p role="alert">Portal checks could not be refreshed. Previous results may be outdated.</p>}
       <p>Agents record session checks during Gather and Apply. Active checks expire after one hour.</p>
       {!portals.length&&<p>No sessions checked yet.</p>}
       {portals.map(p=><div key={p.portal} className="item"><span><a href={safeUrl(p.url)} target="_blank" rel="noreferrer">{p.portal} ↗</a><small>{new Date(p.checked_at).toLocaleString()} · {p.reason}</small></span><span><i className={sessionState(p)}/>{sessionState(p)}</span></div>)}
-    </Dialog>}
-    {panel==='flags'&&<Dialog title="Flags" onClose={close}>
-      <h3>Manual applications · {manual.length}</h3>
-      {manual.map(j=><div key={j.id} className="item"><span>{j.company} · {j.position}<small>{dateLabel(j.deadline)}</small></span><button onClick={()=>{setQuery(j.company);setStars('5');setArchive(false);close();}}>View job</button></div>)}
-      <h3>Open actions · {flags.length}</h3>
-      {flags.map(t=><div key={t.id} className="item"><span>{board.jobs.find(j=>j.id===t.application_id)?.company} · {t.title}<small>{t.responsible} · {dateLabel(t.deadline)} {t.notes}</small>{!t.gmail_thread_id?.startsWith("synthetic_")&&safeUrl(t.url)&&<a href={safeUrl(t.url)} target="_blank" rel="noreferrer">Open ↗</a>}</span>
-        <button onClick={()=>finish(t)}>Done</button></div>)}
     </Dialog>}
     {form&&<JobForm {...form} close={()=>setForm(null)} save={changes=>save(form.job,changes)}/>}
   </>;

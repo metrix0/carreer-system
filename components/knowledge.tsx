@@ -1,29 +1,152 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,Folder,GraduationCap,ListChecks,LockKeyhole,MessageSquareText,Pencil,Plus,Search,UserRound} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
-import {knowledgeLabel,type CandidateKnowledge} from '@/lib/knowledge';
+import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
 import KnowledgeField from './knowledge-value';
-import Dialog from './dialog';
-export default function Knowledge({onClose}:{onClose:()=>void}){
- const [data,setData]=useState<CandidateKnowledge|null>(null);
- const [error,setError]=useState(''),[attempt,setAttempt]=useState(0),[query,setQuery]=useState(''),[expanded,setExpanded]=useState(false);
- useEffect(()=>{
-  let active=true;setError('');
-  void supabase.rpc('get_candidate_knowledge').then(({data,error})=>{
-   if(active){if(error||!data)setError('Could not load knowledge. Please retry.');else setData(data as CandidateKnowledge);}
-  });return()=>{active=false;};
- },[attempt]);
- const sections=data?Object.entries({...data.knowledge,identity:data.identity}):[];
- const shown=sections.filter(([key,value])=>(knowledgeLabel(key)+' '+JSON.stringify(value)).toLowerCase().includes(query.toLowerCase()));
- return <Dialog title="Knowledge" onClose={onClose}>
-  <p className="knowledge-note">Your complete saved recruiting profile. Only you can access it.</p>
-  {error?<div role="alert"><p>{error}</p><button className="button secondary" onClick={()=>setAttempt(a=>a+1)}>Retry</button></div>:null}
-  {!data&&!error?<p role="status">Loading…</p>:null}
-  {data?<div className="knowledge-content">
-   <div className="knowledge-tools"><input aria-label="Search knowledge" placeholder="Search knowledge…" value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={()=>setExpanded(x=>!x)}>{expanded?'Collapse all':'Expand all'}</button></div>
-   {shown.map(([key,value])=><details key={key+'-'+expanded+'-'+Boolean(query)} open={expanded||Boolean(query)}><summary>{knowledgeLabel(key)}</summary><KnowledgeField value={value}/></details>)}
-   {!shown.length?<p>No matching knowledge.</p>:null}
-   <p className="knowledge-note knowledge-footer">Updated {new Date(data.updated_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · <a href="https://github.com/metrix0/carreer-system/blob/main/AGENTS.md" target="_blank" rel="noreferrer">Operating rules ↗</a></p>
-  </div>:null}
- </Dialog>;
+import KnowledgeEditor,{FieldType,blank} from './knowledge-editor';
+
+const categories=[
+  ['gather','Gather prerequisites',ListChecks],
+  ['profile','Profile',UserRound],
+  ['experience','Work & skills',BriefcaseBusiness],
+  ['education','Education',GraduationCap],
+  ['answers','Application answers',MessageSquareText],
+  ['documents','Sources & metadata',FileText],
+  ['other','Other knowledge',Folder],
+  ['identity','Private identity',LockKeyhole]
+] as const;
+
+export default function Knowledge(){
+  const [user,setUser]=useState<string|null>();
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange((_,session)=>setUser(session?.user.id??null));
+    return ()=>data.subscription.unsubscribe();
+  },[]);
+  return <div className="knowledge-page">
+    <header><a href="/" className="nav-button"><ArrowLeft size={15}/>Dashboard</a>
+      <div className="brand"><BookOpen size={20}/>Knowledge</div>
+    </header>
+    {user?<Library key={user}/>:<main className="k-status">{user===null?<a href="/">Sign in to view Knowledge</a>:'Checking session…'}</main>}
+  </div>;
+}
+
+function Library(){
+  const [data,setData]=useState<CandidateKnowledge>();
+  const [attempt,setAttempt]=useState(0),[query,setQuery]=useState('');
+  const [group,setGroup]=useState<Group>('gather'),[revealed,setRevealed]=useState(false);
+  const [draft,setDraft]=useState<KnowledgeSection|null>(null);
+  const [adding,setAdding]=useState(false),[type,setType]=useState('Text');
+  const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState('');
+  useEffect(()=>{
+    let active=true;
+    async function load(){
+      try{
+        const result=await supabase.rpc('get_candidate_knowledge');
+        if(result.error||!result.data)throw Error();
+        if(active)setData(result.data);
+      }catch{if(active)setError('Knowledge is unavailable. Check your account and try again.');}
+    }
+    void load();
+    return ()=>{active=false;};
+  },[attempt]);
+  useEffect(()=>{
+    if(!draft)return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[draft]);
+  function reload(){
+    setDraft(null);setData(undefined);setError('');setStatus('');setRevealed(false);setAttempt(n=>n+1);
+  }
+  if(!data)return <main className="k-status">{error?<><p role="alert">{error}</p><button onClick={reload}>Retry</button></>:'Loading knowledge…'}</main>;
+  const searching=!!query.trim();
+  const locked=group==='identity'&&!revealed;
+  const groups=categories.map(([id,name,Icon])=>({id,name,Icon,sections:sectionsFor(data,id)}));
+  const current=groups.find(g=>g.id===group)!;
+  const shown=searching?groups.flatMap(g=>g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
+  const rules=data.knowledge.gather_prerequisites??{};
+  const newRule=adding&&draft?.group==='gather'&&isRecord(rules);
+  const duplicate=draft&&adding&&Object.hasOwn(newRule?rules:draft.group==='identity'?data.identity:data.knowledge,draft.key.trim());
+  const updated=group==='identity'?data.identity_updated_at:data.updated_at;
+
+  function edit(section:KnowledgeSection,newKey=false){
+    setDraft(section);setAdding(newKey);setStatus('');setError('');setType('Text');
+  }
+  async function save(){
+    if(!draft||!data||duplicate||busy)return;
+    const change=newRule?{...draft,key:"gather_prerequisites",value:{...rules,[draft.key.trim()]:draft.value}}:adding?{...draft,key:draft.key.trim()}:draft;
+    if(!change.key||(adding&&!draft.key.trim()))return;
+    setError('');setBusy(true);
+    try{
+      const {data:result,error}=await supabase.rpc('save_knowledge_field',fieldChange(data,change));
+      if(error||!result){
+        setError(error?.code==='40001'?'This field changed elsewhere. Copy your edits before reloading.':'Could not save. Check your connection and try again.');
+        return;
+      }
+      setData(result);setDraft(null);setStatus((newRule?'Prerequisite':knowledgeLabel(change.key))+' saved.');
+      if(adding){
+        const target=change.group==='identity'?'identity':categories.find(([id])=>id!=='identity'&&sectionsFor(result,id).some(s=>s.key===change.key))?.[0];
+        setGroup(target??'other');
+      }
+    }catch{setError('Could not confirm the save. Reload to check the latest version.');}
+    finally{setBusy(false);}
+  }
+  return <main className="k-layout">
+    <aside>
+      <div className="k-search"><Search size={16}/><input type="search" disabled={!!draft} placeholder="Search knowledge" aria-label="Search knowledge"
+        value={query} onChange={e=>{setQuery(e.target.value);setStatus('');}}/></div>
+      <nav aria-label="Knowledge categories">
+        {groups.map(({id,name,Icon,sections})=><button key={id} disabled={!!draft} aria-current={!searching&&id===group?'page':undefined}
+          onClick={()=>{setGroup(id);setQuery('');setRevealed(false);setStatus('');}}>
+          <Icon size={16}/>{name}{id!=='identity'&&<span>{sections.length}</span>}
+        </button>)}
+      </nav>
+      <a className="k-rules" href="https://github.com/metrix0/carreer-system/blob/main/AGENTS.md" target="_blank" rel="noreferrer">Operating rules ↗</a>
+    </aside>
+    <section className="k-panel">
+      <div className="k-heading">
+        <div><h1>{searching?'Search results':current.name}</h1>
+          {searching?<p>{shown.length} matching sections{!revealed&&' · Private identity hidden'}</p>
+            :group==='gather'?<p>Agents check these rules before looking for jobs.</p>
+            :updated&&<p>Updated {new Date(updated).toLocaleDateString('en-GB')}</p>}
+        </div>
+        {!searching&&!draft&&!locked&&(group==='gather'?
+          <button className="primary" onClick={()=>isRecord(rules)?edit({group:'gather',title:'New prerequisite',key:'',value:''},true):edit(current.sections.find(s=>s.key==='gather_prerequisites')!)}><Plus size={15}/>Add prerequisite</button>:
+          <button className="primary" onClick={()=>edit({group:group==='identity'?'identity':'other',key:'',title:'New entry',value:''},true)}><Plus size={15}/>Add entry</button>)}
+      </div>
+      {status&&<p className="k-saved" role="status"><Check size={15}/> {status}</p>}
+      {draft?<form className="k-card k-edit" autoComplete="off" onSubmit={e=>{e.preventDefault();void save();}}>
+        <fieldset disabled={busy}>
+          <h2>{draft.title}</h2>
+          {adding&&<>
+            <label>{newRule?"Prerequisite name":"Entry name"}<input required pattern=".*\S.*" value={draft.key} onChange={e=>setDraft({...draft,key:e.target.value})}/></label>
+            {duplicate&&<p role="alert">This name already exists. Edit the saved entry instead.</p>}
+            {draft.group==='other'&&<p>Custom entries appear in Other knowledge.</p>}
+            <FieldType type={type} change={t=>{setType(t);setDraft({...draft,value:blank(t)});}}/>
+          </>}
+          {adding&&type!=='Not provided'&&<strong>Value</strong>}
+          {(!adding||type!=='Not provided')&&<KnowledgeEditor label={adding?'Value':draft.title} value={draft.value}
+            fixed={draft.group==='gather'&&draft.key==='compensation'}
+            change={value=>setDraft({...draft,value})}/>}
+          {error&&<div role="alert">{error} <button type="button" onClick={reload}>Discard and reload</button></div>}
+          <footer>
+            <button type="button" onClick={()=>{setDraft(null);setError('');}}>Cancel</button>
+            <button className="primary" disabled={!!duplicate}><Check size={15}/>{busy?'Saving…':'Save changes'}</button>
+          </footer>
+        </fieldset>
+      </form>:!searching&&locked?<div className="k-card k-lock"><LockKeyhole/><p>Identity details are hidden until you reveal them.</p>
+        <button onClick={()=>setRevealed(true)}>Reveal identity</button></div>:<>
+        {!searching&&revealed&&<button onClick={()=>setRevealed(false)}>Hide identity</button>}
+        {shown.map((section,i)=><article className="k-card" key={section.group+'/'+section.key+'/'+searching}>
+          <details open={searching||group==='gather'||i===0}>
+            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}</summary>
+            <div className="k-content"><KnowledgeField value={section.value}/></div>
+          </details>
+          <button className="k-pencil" aria-label={'Edit '+section.title} onClick={()=>edit(section)}><Pencil size={13}/>Edit</button>
+        </article>)}
+        {!shown.length&&<p className="k-status">{searching?'No matching knowledge.':'No entries yet.'}</p>}
+      </>}
+    </section>
+  </main>;
 }

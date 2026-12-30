@@ -1,0 +1,68 @@
+.knowledge-page header{gap:18px}
+.knowledge-page .brand{font-size:17px}
+.k-layout{display:grid;grid-template-columns:235px minmax(0,1fr);gap:28px;max-width:1130px;margin:26px auto;padding:0 22px 60px}
+.k-layout aside{align-self:start;position:sticky;top:20px}
+.k-layout nav,.k-panel{display:grid;gap:10px;align-content:start}
+.k-panel,.k-layout aside,.k-child{min-width:0;overflow-wrap:anywhere}
+.k-layout nav{gap:3px;margin:14px 0}
+.k-layout nav button,.k-search{justify-content:flex-start;color:#4a5871;border:1px solid transparent;background:none;gap:10px}
+.k-layout nav button:first-child{margin-bottom:8px;background:#eef2ff;color:#3455c1;border-color:#d5defe}
+.k-layout nav button:last-child{margin-top:8px}
+.k-layout nav button span{margin-left:auto;font-size:11px;opacity:.85}
+.k-layout nav button[aria-current=page],.k-layout nav button[aria-current=page]:hover{background:#3056d5;color:white;border-color:transparent}
+.k-layout nav button:hover:not([aria-current]){background:#e9edf7}
+.k-search,.k-card{background:white;border:1px solid var(--border);border-radius:10px}
+.k-search{display:flex;align-items:center;padding:0 10px;gap:6px}
+.k-search:focus-within{border-color:#91a9fa}
+.k-search input{width:100%;padding:10px 0;font-size:13px;outline:none;border:0}
+.k-rules{padding-left:12px;color:var(--muted);font-size:12px}
+.k-heading,.k-line,.k-add,.k-edit footer,.k-lock,.k-saved{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.k-heading,.k-line{justify-content:space-between}
+.k-heading{margin:2px 0 7px}
+.k-heading h1{font-size:23px;letter-spacing:-.5px}
+.k-heading p,.k-status,.k-edit p,.k-lock,.knowledge-note{color:var(--muted);font-size:13px;margin:4px 0 0}
+.k-status{padding:35px;display:grid;justify-items:center;gap:10px}
+.k-saved{color:#067352}
+.k-card{position:relative;box-shadow:0 2px 3px #22376504}
+.k-lock{padding:24px}
+.k-lock button{margin-left:auto}
+.k-card details{border:none;padding:0}
+.k-card summary{list-style:none;display:flex;gap:7px;align-items:center;padding:15px 84px 15px 16px;font-size:14px}
+.k-card summary::-webkit-details-marker{display:none}
+.k-card summary svg{color:var(--muted)}
+.k-card details[open] summary svg{transform:rotate(90deg)}
+.k-content{padding:12px 18px 16px;border-top:1px solid #ecf0f6;line-height:1.55}
+.k-content .knowledge-fields{margin:0;font-size:13px}
+.k-content .knowledge-fields>div{display:grid;grid-template-columns:minmax(130px,32%) minmax(0,1fr);gap:16px;padding:6px 0}
+.k-content .knowledge-fields dt{margin:0;color:#576686}
+.k-content .knowledge-fields dd{padding:0}
+.k-content .knowledge-fields .knowledge-fields>div{display:block;padding:2px 0 5px}
+.k-content .knowledge-list{margin:0}
+.k-content .knowledge-list li+li{margin-top:6px}
+.k-pencil{position:absolute;right:12px;top:10px;min-height:29px;font-size:12px;padding:0 9px;color:var(--blue)}
+.k-edit{padding:18px}
+.k-edit fieldset{padding:0;border:0;margin:0;min-inline-size:0;display:grid;gap:12px}
+.k-edit h2{font-size:17px}
+.k-edit select{width:auto;justify-self:start;min-height:35px;padding:6px 9px}
+.k-edit textarea{min-height:38px;line-height:1.4;display:block}
+.k-edit input,.k-edit textarea,.k-edit select{font-size:13px}
+.k-edit input[type=number]{max-width:230px}
+.k-line{font-size:13px;margin:0 0 4px}
+.k-line button.plain{min-height:24px;padding:4px}
+.k-tree{display:grid;gap:12px;min-width:0}
+.k-tree .k-tree{border-left:2px solid #e4eafa;padding-left:14px}
+.k-add{padding:10px;background:#f5f7fb;border-radius:8px}
+.k-add input{flex:1 1 120px}
+.k-add button{color:var(--blue)}
+.k-edit footer{position:sticky;bottom:0;background:white;padding:12px 0;margin:0;border-top:1px solid var(--border)}
+@media(max-width:780px){
+ .k-layout{grid-template-columns:1fr;gap:15px;margin:14px auto;padding:0 12px 36px}
+ .k-layout aside{position:static}
+ .k-layout nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:8px 0}
+ .k-layout nav button{white-space:normal;text-align:left;font-size:12px;padding:4px 7px;gap:5px}
+ .k-layout nav button:first-child,.k-layout nav button:last-child{margin:0}
+ .k-content .knowledge-fields>div{display:block}
+ .k-content{padding:8px 13px}
+ .k-edit{padding:12px}
+ .k-heading h1{font-size:20px}
+}

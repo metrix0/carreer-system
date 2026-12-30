@@ -38,7 +38,7 @@ All fields are required. Use the exact updated_at strings from the approved prof
 - The caller chooses the letter's opening (0 direct, 1 expression of interest), up to two ordered evidence paths and closing (0 thanks, 1 discussion). Evidence can reference an approved nonempty project description or a responsibility with a role, each at most 320 characters. The example assumes a first project with a description. The service uses approved text and localized templates. No free-form claims are accepted.
 - A stale revision or changed request under an existing idempotency key returns 409. Unknown, duplicated or locked choices return 422. Invalid request shapes return 400.
 
-The service uses the caller's session to check application access through owner RLS before requesting the [shared CV projection](../../app/cv/CONTRACT.md). It never reads full Knowledge or identity. All ratings, including five stars, are available for manual owner requests. There is no automated entry point or caller-supplied mode. Do not give owner tokens to Apply. A future agent path needs separate authentication, a current claim, and a fresh check against private.apply_queue before generation and on replay. Unrated and five-star jobs are excluded from that queue.
+The service uses the caller's session to check application access through owner RLS before requesting the [shared CV projection](../../app/cv/CONTRACT.md). It never reads full Knowledge or identity. All ratings, including five stars, are available for manual owner requests. [Apply](./APPLY.md) uses the same handler with a job-scoped ticket and checks the active claim and eligibility on every read and save. Never give owner tokens to Apply. Five-star jobs qualify only through the review queue.
 
 ## Output
 
@@ -55,7 +55,7 @@ For PDF output the service loads the matching revision from the owner-only `get_
 
 ## Persistence
 
-A private SQLite file stores hashed request scope, input fingerprint and a version UUID only. Use one persistent instance. Replays recheck authorization, returning the same result for unchanged inputs. Changed inputs require a new key (409). Bump the fingerprint version when altering composition rules. These receipts are not a submission archive. If Apply is integrated later, preserve the exact document used separately with the verified submission.
+A private SQLite file stores hashed request scope, input fingerprint and a version UUID only. Use one persistent instance. Replays recheck authorization, returning the same result for unchanged inputs. Changed inputs require a new key (409). Bump the fingerprint version when altering composition rules. These receipts are not a submission archive. Apply stores the exact PDF separately in owner-only application_cvs.
 
 ## Local operation
 

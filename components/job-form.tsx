@@ -56,7 +56,7 @@ export default function JobForm({job,receipt,close,save}:Props){
         <button type="button" onClick={()=>setFields([...fields,(fields.at(-1)??0)+1])}><Plus size={15}/>Add field</button></details>
       </>:<>
         <label>Importance<select required value={rating<0?'':rating} onChange={e=>setRating(e.target.value===''?-1:Number(e.target.value))}>
-          <option value="">Choose 0–5 stars</option>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n} / 5 {n===5?'· Manual only':''}</option>)}
+          <option value="">Choose 0–5 stars</option>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n} / 5 {n===5?'· Fill for review, owner submits':''}</option>)}
         </select></label>
         <div className="fields">{keys.map(([key,label,hint])=><label key={key}>{label}
           {key==='requirements'||key==='importance_reason'?<textarea name={key} required defaultValue={String(job?.[key]??'')}/>:
