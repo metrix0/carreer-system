@@ -1,7 +1,12 @@
-import { demoData } from './demo';
-import { day, type Board, type Job } from './board';
+import { day, type Board, type Job } from '../lib/board';
 export function preview():Board {
-  const base=demoData().apps[0];
+  const submissionDetails={
+    custom_answers:[{question:'When can you start?',answer:'Immediately.'}],
+    other_answers:[
+      {question:'CV attached',answer:'CVen.pdf'},
+      {question:'Salary expectation',answer:'R$ 4,000 per month'},
+    ],
+  };
   const now=Date.now();
   const when=(days:number)=>new Date(now+days*86400000).toISOString();
   const portals=['LinkedIn','Indeed','Gupy','Eureca'];
@@ -23,11 +28,12 @@ export function preview():Board {
     ['PostHog','Product Engineer',4,-14],['Fly.io','Platform Engineer',3,-15]
   ];
   const jobs=sample.map(([company,position,importance,offset],i):Job=>({
-    ...base,id:String(i),source_key:String(i),company,position,importance,
+    id:String(i),source_key:String(i),company,position,importance,
+    responsible:'Agent',remote:'Remote · Brazil',updated_at:when(0),
     created_at:when(offset>0?-(i%8):offset-2),
     stage:offset>0?'discovered':i===9?'interview':'subscribed',submission_verified:offset<=0,
     submitted_at:offset<=0?when(offset):null,deadline:offset>0?day(new Date(when(offset))):null,
-    confirmation:offset<=0?'Confirmed by employer':'',submission_details:offset<=0?base.submission_details:null,
+    confirmation:offset<=0?'Confirmed by employer':'',submission_details:offset<=0?submissionDetails:null,
     portal:portals[i%4],source_url:'https://example.com/jobs/'+i,contract_type:'Full time',
     salary:i%3?'Not disclosed':'R$ 4,000 – 6,000',eligibility:'Fully remote from Brazil.',
     requirements:'TypeScript, React and experience working with APIs.',

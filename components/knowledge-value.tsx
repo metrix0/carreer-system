@@ -1,4 +1,3 @@
-import React from 'react';
 import {knowledgeLabel,type KnowledgeValue} from '@/lib/knowledge';
 import {safeUrl} from '@/lib/model';
 export default function KnowledgeField({value}:{value:KnowledgeValue}){

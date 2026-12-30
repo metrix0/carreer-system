@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {entries,ordered,portalHealth,progress,pages,sessionState} from '../lib/board';
-import {preview} from '../lib/preview';
+import {preview} from './preview';
 
 test('unrated and zero remain distinct in Gather and sort after five',()=>{
   const b=preview();

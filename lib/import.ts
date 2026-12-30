@@ -1,7 +1,7 @@
 // Import the tracker without promoting email-sent, drafts, assessments, or closed roles to interviews.
 export type Tracker={opportunities:string[][];processes:string[][];discarded:string[][];rules:string[][]};
 const clean=(s:string='')=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-export function parseDate(s:string=''):string|null{
+function parseDate(s:string=''):string|null{
  const iso=s.match(/\b(2026-\d{2}-\d{2})\b/);if(iso)return iso[1];
  const br=s.match(/\b(\d{2})\/(\d{2})\/(2026)\b/);if(br)return `${br[3]}-${br[2]}-${br[1]}`;
  const short=s.match(/\b(\d{2})\/(\d{2})(?!\/\d)/);if(short)return `2026-${short[2]}-${short[1]}`;

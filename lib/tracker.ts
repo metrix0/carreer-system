@@ -1,7 +1,7 @@
 import {supabase} from './supabase';
 import {pages, type Job, type Action, type Portal, type Board} from './board';
 
-const columns = 'id,source_key,company,position,stage,outcome,score,salary,remote,eligibility,deadline,source_url,next_action,responsible,submitted_at,submission_verified,confirmation,notes,source_status,created_at,updated_at,importance,portal,contract_type,requirements,importance_reason,submission_details:source_data->submission_details';
+const columns = 'id,source_key,company,position,stage,outcome,salary,remote,eligibility,deadline,source_url,next_action,responsible,submitted_at,submission_verified,confirmation,notes,created_at,updated_at,importance,portal,contract_type,requirements,importance_reason,submission_details:source_data->submission_details';
 
 async function read<T>(table:string, fields:string, order='id'){
   return pages<T>(async (from,to)=>{
