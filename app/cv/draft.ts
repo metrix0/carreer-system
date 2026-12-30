@@ -1,8 +1,8 @@
 import { parseProfile } from './profile';
 
 const categories = [
-  ['frontend', 'Front-End'], ['backend', 'Back-end'], ['databases', 'Database'],
-  ['programming', 'Programming'], ['tools', 'DevOps e Tools'], ['ai', 'Artificial Intelligence AI & LLMs'],
+  ['frontend', 'Frontend'], ['backend', 'Backend'], ['databases', 'Databases'],
+  ['programming', 'Programming'], ['tools', 'DevOps & tools'], ['ai', 'AI & LLMs'],
 ];
 
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : '';

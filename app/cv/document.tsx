@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import { Github, Linkedin } from 'lucide-react';
+import { Github, Globe2, Linkedin, Mail, Phone } from 'lucide-react';
 import { webLink, type Draft } from './draft';
 import s from './cv.module.css';
 
@@ -20,13 +20,13 @@ function Introduction({d}: {d: Draft}) {
         <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
         <circle cx="14" cy="10" r="5" fill="#002776"/><path stroke="white" fill="none" d="M9 8Q15 8 18 12"/>
       </svg>}</div>
-      <div>{d.headline}</div>
+      <div className={s.headline}>{d.headline}</div>
       <div className={s.contact}>
-        {d.phone && <span>{d.phone}</span>}
-        {d.portfolio && <span>Portfolio: <Link url={d.portfolio}/></span>}
-        {d.linkedin && <Link url={d.linkedin}><Linkedin aria-label="LinkedIn" className={s.linkedin}/></Link>}
-        {d.github && <Link url={d.github}><Github aria-label="GitHub" className={s.github}/></Link>}
-        {d.email && <span>{d.email}</span>}
+        {d.phone && <span><Phone/>{d.phone}</span>}
+        {d.portfolio && <span><Globe2/><Link url={d.portfolio}/></span>}
+        {d.linkedin && <span><Linkedin/><Link url={d.linkedin}>LinkedIn</Link></span>}
+        {d.github && <span><Github/><Link url={d.github}>GitHub</Link></span>}
+        {d.email && <span><Mail/>{d.email}</span>}
       </div>
     </div>
     {(d.summary || d.emphasis) && <>
@@ -42,7 +42,9 @@ function Introduction({d}: {d: Draft}) {
       <div>
         <div className={s.band}>Education</div>
         {d.education.map(({course, institution, period}, i) => <div className={s.study} key={i}>
-          <strong>{period}{period && (course || institution) && ' – '}</strong>{[course, institution].filter(Boolean).join(', ')}
+          {period && <div className={s.period}>{period}</div>}
+          <strong>{course}</strong>
+          <div>{institution}</div>
         </div>)}
         {d.languages && <div className={s.extra}>{d.languages}</div>}
         {d.grade && <div className={s.extra}>{d.grade}</div>}
@@ -53,7 +55,7 @@ function Introduction({d}: {d: Draft}) {
 
 function Bullets({text}: {text: string}) {
   return text.split('\n').filter(line => line.trim()).map((line, i) =>
-    <div className={s.bullet} key={i}>• {line.replace(/^\s*•\s*/, '')}</div>);
+    <div className={s.bullet} key={i}>{line.replace(/^\s*•\s*/, '')}</div>);
 }
 
 function History({d}: {d: Draft}) {
@@ -61,14 +63,17 @@ function History({d}: {d: Draft}) {
   return <>
     <div className={s.band}>Experience and projects</div>
     {d.experience.map((job, i) => <div key={i} className={s.entry}>
-      <strong>{[job.period,job.role,job.employer].filter(Boolean).join(' — ')}</strong>
+      <div className={s.position}>
+        <div><strong>{job.role}</strong>{job.employer && <span>{job.role && '  ·  '}{job.employer}</span>}</div>
+        <div className={s.period}>{job.period}</div>
+      </div>
       <Bullets text={job.details}/>
     </div>)}
     {d.projects.map((project, i) => <div key={i} className={s.entry}>
-      <strong><Link url={project.url}>{project.name}</Link>
-        {project.description && (project.name ? ' — ' : '') + project.description}</strong>
+      <div className={s.project}><strong><Link url={project.url}>{project.name}</Link></strong>
+        {project.description && (project.name ? ' — ' : '') + project.description}</div>
       <Bullets text={project.details}/>
-      {project.stack && <div className={s.bullet}>• {project.stack}</div>}
+      {project.stack && <div className={s.stack}>{project.stack}</div>}
     </div>)}
     {!!links.length && d.footer && <div className={s.footer}>{d.footer} {links.map((url, i) =>
       <Fragment key={i}>{i === 0 ? '' : i === links.length - 1 ? ' or ' : ', '}<Link url={url}/></Fragment>)}</div>}
@@ -98,7 +103,7 @@ function Sheets({d, first, scale, history, onCount}: {
   }, [d, onCount]);
   const content = history ? <History d={d}/> : <Introduction d={d}/>;
   return Array.from({length: count}, (_, i) =>
-    <div className={s.frame} key={i} data-page={first+i} style={{width: 816*scale, height: 1056*scale}}>
+    <div className={s.frame} key={i} data-page={first+i} data-history={!!history} style={{width: 816*scale, height: 1056*scale}}>
       <article className={s.sheet} aria-label={`Page ${first+i}`} style={{transform: 'scale('+scale+')'}}>
         <div className={s.window}>
           <div className={s.flow} ref={i === 0 ? flow : undefined} style={{transform: 'translateX(-'+i*100+'%)'}}>

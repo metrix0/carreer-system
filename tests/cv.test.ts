@@ -2,6 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applicationContext, parseProfile } from '../app/cv/profile';
 import { draftFrom, webLink } from '../app/cv/draft';
+import { moveSkill, reorder } from '../app/cv/order';
+
+test('reordering preserves the source and moves the whole entry', () => {
+  const input = [{role:'A', details:'one'}, {role:'B', details:'two'}, {role:'C', details:'three'}];
+  const moved = reorder(input, 0, 2);
+  assert.deepEqual(moved.map(job => job.details), ['two','three','one']);
+  assert.deepEqual(reorder(moved, 2, 0), input);
+  assert.equal(reorder(input, 0, -1), input);
+  assert.equal(reorder(input, 1, 3), input);
+});
+
+test('skills move inside a category, across categories and into an empty category', () => {
+  const groups = [{label:'Web',items:['HTML','CSS']},{label:'Tools',items:['Git']},{label:'New',items:[]}];
+  assert.deepEqual(moveSkill(groups, 0, 0, 0, 1)[0].items, ['CSS','HTML']);
+  const moved = moveSkill(groups, 0, 1, 1, 0);
+  assert.deepEqual(moved.map(g => g.items), [['HTML'],['CSS','Git'],[]]);
+  assert.deepEqual(moveSkill(moved, 1, 1, 2, 0).map(g => g.items), [['HTML'],['CSS'],['Git']]);
+  assert.deepEqual(groups[0].items, ['HTML','CSS']);
+});
 
 const base = { version: 1, updated_at: '2026-05-12T12:00:00Z' };
 
