@@ -29,14 +29,14 @@ createServer(async (req, res) => {
       chunks.push(chunk);
     }
     const headers = new Headers();
-    for (const key of ['authorization', 'content-type', 'idempotency-key']) {
+    for (const key of ['authorization', 'content-type', 'idempotency-key', 'accept']) {
       const value = req.headers[key];
       if (typeof value === 'string') headers.set(key, value);
     }
     const response = await api.handle(new Request('http://localhost' + req.url, {
       method: req.method, headers, body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
     }));
-    res.writeHead(response.status, Object.fromEntries(response.headers)).end(await response.text());
+    res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
   } catch {
     res.writeHead(400).end();
   }

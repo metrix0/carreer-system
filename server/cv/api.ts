@@ -3,14 +3,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { applicationContext } from '../../app/cv/profile';
 import { approvedProfile, Failure, type Locale } from './profile';
 import { customize, type Job } from './content';
+import { printInput, type PrintInput } from './builder';
+import { renderPdf } from './pdf';
 
 export type Reader = {
   owner: string;
   getJob(id: string): Promise<Job | null>;
   getProfile(locale: Locale): Promise<unknown>;
+  getEditor(): Promise<unknown>;
 };
 export type Dependencies = {
   authenticate(token: string): Promise<Reader>;
+  render?: (input: PrintInput) => Promise<Buffer>;
 };
 
 function hash(value: unknown) {
@@ -57,18 +61,41 @@ export function createApi(path: string, deps: Dependencies) {
     if (profile.cv.updatedAt !== body.profile_revision || job.updated_at !== body.job_revision) {
       throw new Failure(409, 'inputs_changed');
     }
-    const { content, parameters } = customize(profile, job, locale, body.customization);
+    const selection = customize(profile, job, locale, body.customization);
+    const { content, parameters } = selection;
     const scope = hash([reader.owner, key]);
-    const fingerprint = hash(['cv-v2', locale, job, profile, parameters]);
+    const fingerprint = hash(['cv-v3', locale, job, profile, parameters]);
     // The unique scope determines the winning version even across concurrent requests.
     insert.run(scope, fingerprint, randomUUID());
     const receipt = lookup.get(scope) as Receipt;
     if (receipt.fingerprint !== fingerprint) throw new Failure(409, 'new_key_required');
-    return {
+    const headers = {
+      'Cache-Control': 'private, no-store', 'Vary': 'Accept', 'X-CV-Version': receipt.version_id,
+    };
+    const accept = request.headers.get('accept')?.split(',')[0].split(';')[0].trim().toLowerCase();
+    if (accept !== 'application/json') {
+      if (accept && !['*/*', 'application/*', 'application/pdf'].includes(accept)) {
+        throw new Failure(406, 'unsupported_format');
+      }
+      const input = printInput(await reader.getEditor(), profile, selection, locale);
+      const bytes = await (deps.render ?? renderPdf)(input);
+      // The browser can run long enough for access or the underlying data to change.
+      const current = await reader.getJob(id);
+      if (!current || current.id !== id) throw new Failure(404, 'job_not_found');
+      if (current.updated_at !== job.updated_at ||
+          approvedProfile(await reader.getProfile(locale), locale).cv.updatedAt !== profile.cv.updatedAt) {
+        throw new Failure(409, 'inputs_changed');
+      }
+      return new Response(new Uint8Array(bytes), { headers: {
+        ...headers, 'Content-Type': 'application/pdf',
+        'Content-Disposition': 'attachment; filename="cv-' + locale + '.pdf"',
+      } });
+    }
+    return Response.json({
       version: 1, version_id: receipt.version_id, application_id: id, locale,
       profile_revision: profile.cv.updatedAt, job_revision: job.updated_at,
       ...content,
-    };
+    }, { headers });
   }
 
   return {
@@ -76,7 +103,7 @@ export function createApi(path: string, deps: Dependencies) {
     async handle(request: Request) {
       const headers = { 'Cache-Control': 'private, no-store' };
       try {
-        return Response.json(await execute(request), { headers });
+        return await execute(request);
       } catch (error) {
         const failure = error instanceof Failure ? error : new Failure(503, 'customization_unavailable');
         return Response.json({ error: failure.message }, { status: failure.status, headers });

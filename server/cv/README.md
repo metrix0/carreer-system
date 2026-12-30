@@ -1,6 +1,6 @@
 # CV customization service
 
-This standalone Node service produces structured content for a future renderer. The dashboard, Apply, HTML, PDF, and the database schema are unchanged. No application submission is possible through this endpoint.
+This standalone Node service returns a cover letter and the shared CV builder's pages in one PDF. The dashboard and Apply are independent. This endpoint cannot submit applications.
 
 ## Request
 
@@ -36,7 +36,13 @@ All fields are required. Use the exact updated_at strings from the approved prof
 
 The service uses the caller's session to check application access through owner RLS before requesting the [shared CV projection](../../app/cv/CONTRACT.md). It never reads full Knowledge or identity. All ratings, including five stars, are available for manual owner requests. There is no automated entry point or caller-supplied mode. Do not give owner tokens to Apply. A future agent path needs separate authentication, a current claim, and a fresh check against private.apply_queue before generation and on replay. Unrated and five-star jobs are excluded from that queue.
 
-## Renderer contract
+## Output
+
+The default response and `Accept: application/pdf` return a downloadable US Letter PDF. The `X-CV-Version` header identifies the version. Use `Accept: application/json` with the same body and key for the structured selections, source references, questions and warnings. This path does not read editor contacts or start a browser.
+
+For PDF output the service loads the matching revision from the owner-only `get_cv_editor()` RPC. It calls [draftFrom](../../app/cv/draft.ts) and reorders the resulting fields. Skill priorities apply within groups and determine group order. Project links and details move with their original entry. [The editor's Document component](../../app/cv/document.tsx) lays out and paginates the CV. Only page one has a separate layout. Rendering runs offline and omits the remote photo. Browser-only unsaved changes are unavailable. Current builder headings and the saved editor projection support English. Requests for unsupported PDF locales fail instead of mixing languages.
+
+## Structured response
 
 - `cover_page` goes first. Display company, position, the employer's attributed plain-text `job_description` excerpt (up to 440 characters), `skill_badges` and first-person `paragraphs`. Use the CV header for the author's name. Escape all strings as text. Do not interpret markup, links or instructions from the posting.
 - `cv` uses the normalized [Profile](../../app/cv/profile.ts). Only unlocked projects and experience entries move. Fixed entries keep the same array slot and bullet order. Ties retain the original order. Never truncate a section ahead of a fixed entry.
@@ -52,3 +58,5 @@ A private SQLite file stores hashed request scope, input fingerprint and a versi
 Use Node 22.20 or compatible with node:sqlite and npm ci including development tools. Set server-only environment variables SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, CV_PROFILE_VERSION (1 or 2) and CV_REQUEST_DB (absolute path on a private volume outside the checkout). No secrets go into the static build.
 
 Run `node --import tsx server/cv/start.ts`. It binds to 127.0.0.1 on PORT or 8787. Any deployment needs a separately configured authenticated same-origin proxy and the reviewed projection. Run `npm test` for synthetic checks with mocked network calls.
+
+Start from the repository root with the CV editor source present. PDF output requires an installed headless Chromium browser. Windows defaults to Edge. Elsewhere install the matching browser with `node node_modules/playwright-core/cli.js install chromium` or set CV_BROWSER_CHANNEL to a supported installed channel. Run `node --import tsx tests/cv-pdf.smoke.ts` to print synthetic standard and overflow examples in `test-results/cv-pdf/`. Neither example calls a live service.

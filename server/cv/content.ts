@@ -103,13 +103,15 @@ export function customize(profile: ApprovedProfile, job: Job, locale: Locale, ra
   skills.forEach((row, i) => { sources['cv.skills.' + i] = ['profile.skills.' + row.index]; });
   badges.forEach((row, i) => { sources['cover_page.skill_badges.' + i] = ['profile.skills.' + row.index]; });
 
-  const projects = ordered(cv.projects, profile.projects.map(p => p.id), parameters.project_order, profile.projects)
+  const projectRows = ordered(cv.projects, profile.projects.map(p => p.id), parameters.project_order, profile.projects);
+  const projects = projectRows
     .map(({ item, index }, i) => {
       sources['cv.projects.' + i] = ['profile.projects.' + profile.projects[index].id];
       return item;
     });
 
-  const experience = ordered(cv.experience, profile.experience.map(e => e.id), parameters.experience_order, profile.experience)
+  const experienceRows = ordered(cv.experience, profile.experience.map(e => e.id), parameters.experience_order, profile.experience);
+  const experience = experienceRows
     .map(({ item, index }, i) => {
       const ref = 'profile.experience.' + profile.experience[index].id;
       sources['cv.experience.' + i] = [ref];
@@ -167,8 +169,12 @@ export function customize(profile: ApprovedProfile, job: Job, locale: Locale, ra
       } else {
         const entry = cv.experience[profile.experience.findIndex(e => e.id === id)];
         sources['cover_page.paragraphs.' + paragraphs.length] = [ref + '.role', path];
-        sentence = (pt ? 'Destaco esta experiência na função de ' : 'A relevant example comes from my role as ') +
-          entry.role + '. ' + entry.responsibilities[Number(bullet)];
+        const text = entry.responsibilities[Number(bullet)];
+        const action = /^(Built|Created|Developed|Designed|Implemented|Tested|Improved|Led|Managed|Reduced|Increased|Maintained|Delivered|Supported|Used|Automated|Helped|Wrote)\b/;
+        sentence = !pt && action.test(text)
+          ? 'In my ' + entry.role + ' role, I ' + text[0].toLowerCase() + text.slice(1)
+          : (pt ? 'Destaco esta experiência na função de ' : 'A relevant example comes from my role as ') +
+            entry.role + '. ' + text;
       }
       paragraphs.push(sentence.replace(/([^.!?])$/, '$1.'));
     }
@@ -180,5 +186,9 @@ export function customize(profile: ApprovedProfile, job: Job, locale: Locale, ra
       sources, questions, warnings,
     };
   }
-  return { content: compose(), parameters };
+  return {
+    content: compose(), parameters,
+    projectIndices: projectRows.map(row => row.index),
+    experienceIndices: experienceRows.map(row => row.index),
+  };
 }

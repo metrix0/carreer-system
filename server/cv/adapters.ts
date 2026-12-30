@@ -27,6 +27,12 @@ export function authenticateOwner(url: string, publishableKey: string, version: 
         if (result.error || result.data?.version !== version) throw new Failure(503, 'profile_unavailable');
         return result.data;
       },
+      async getEditor() {
+        const result = await client.rpc('get_cv_editor');
+        if (result.error?.code === '42501') throw new Failure(403, 'owner_required');
+        if (result.error || !result.data) throw new Failure(503, 'builder_unavailable');
+        return result.data;
+      },
     };
   };
 }

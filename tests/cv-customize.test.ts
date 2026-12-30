@@ -41,11 +41,18 @@ const empty: Customization = {
   skill_order: [], skill_badges: [], project_order: [], experience_order: [], achievement_order: [],
   cover_letter: { opening: 0, evidence: [], closing: 1 },
 };
-const owner: Reader = { owner: 'owner', getJob: async () => job, getProfile: async () => profile };
+const editor = {
+  ...profile, version: 1, email: 'example@example.org', headline: 'Software Developer',
+  groups: { programming: ['Java', 'C', 'C++'], frontend: ['CSS', 'React'] },
+  projects: profile.projects.map((p, index) => ({ ...p, responsibilities: ['Project detail ' + index] })),
+};
+const owner: Reader = {
+  owner: 'owner', getJob: async () => job, getProfile: async () => profile, getEditor: async () => editor,
+};
 const data = { application_id: id, locale: 'en', job_revision: date, profile_revision: date, customization: plan };
 function request(body: unknown = data, key = 'req', token = 'owner') {
   return new Request('http://localhost/v1/cv/customize', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': key, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': key, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
   });
 }
@@ -167,7 +174,66 @@ test('caller controls ordering and evidence, with no fallback generation or inve
   assert.equal(result.cv.skills[0], 'C++');
   assert.equal(result.cv.projects[0].name, 'Garden');
   assert.deepEqual(result.cover_page.skill_badges, ['C++']);
-  assert.match(result.cover_page.paragraphs[1], /Used React/);
+  assert.match(result.cover_page.paragraphs[1], /used React/i);
+});
+
+test('default output hands ordered editor fields to the builder and keeps private contacts out of JSON', async t => {
+  let prints = 0;
+  const bytes = Buffer.from([37, 80, 68, 70, 45, 0, 128, 255]);
+  const api = createApi(':memory:', {
+    authenticate: async () => owner,
+    render: async ({ draft, cover }) => {
+      prints++;
+      assert.equal(draft.email, editor.email);
+      assert.equal(draft.photo, '');
+      assert.equal(cover.position, job.position);
+      assert.deepEqual(cover.skill_badges, ['React', 'C++']);
+      assert.deepEqual(draft.groups[0].items, ['React', 'CSS']);
+      assert.deepEqual(draft.groups[1].items, ['C++', 'Java', 'C']);
+      assert.deepEqual(draft.projects.map(p => p.details), [2, 1, 0, 3].map(i => 'Project detail ' + i));
+      assert.equal(draft.experience[0].details, 'Built React components.\nHelped users.');
+      assert.equal(draft.experience[1].details, 'Helped users.\nUsed React.');
+      assert.doesNotMatch(JSON.stringify(draft), /PRIVATE/);
+      return bytes;
+    },
+  });
+  t.after(api.close);
+  const pdf = request();
+  pdf.headers.delete('Accept');
+  const response = await api.handle(pdf);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Content-Type'), 'application/pdf');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  const json = await (await api.handle(request())).json();
+  assert.equal(response.headers.get('X-CV-Version'), json.version_id);
+  assert.doesNotMatch(JSON.stringify(json), /example@example.org|Project detail/);
+  assert.equal(prints, 1);
+});
+
+test('refuse mismatched editor data or revoked access before releasing a PDF', async t => {
+  let visible = true, prints = 0;
+  let current = { ...editor, updated_at: 'stale' };
+  const api = createApi(':memory:', {
+    authenticate: async () => ({
+      ...owner, getJob: async () => visible ? job : null, getEditor: async () => current,
+    }),
+    render: async () => { prints++; visible = false; return Buffer.from('private'); },
+  });
+  t.after(api.close);
+  async function download() {
+    const pdf = request();
+    pdf.headers.set('Accept', 'application/pdf');
+    return api.handle(pdf);
+  }
+  assert.equal((await download()).status, 409);
+  current = { ...editor, projects: [...editor.projects].reverse() };
+  assert.equal((await download()).status, 409);
+  assert.equal(prints, 0);
+  current = editor;
+  const denied = await download();
+  assert.equal(prints, 1);
+  assert.equal(denied.status, 404);
+  assert.doesNotMatch(await denied.text(), /private/);
 });
 
 test('network calls are limited to owner authentication, job and shared profile reads', async t => {

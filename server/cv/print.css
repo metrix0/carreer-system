@@ -1,0 +1,29 @@
+@page { size: Letter; margin: 0; }
+* { box-sizing: border-box; print-color-adjust: exact; }
+body { margin: 0; width: 816px; }
+#root > [aria-label="CV pages"] { padding: 0; overflow: visible; width: 816px; }
+#root [data-page] { margin: 0; box-shadow: none; break-before: page; break-inside: avoid; }
+#root [data-page]::after, #root > [aria-label="CV pages"] > span { display: none; }
+#cover {
+  height: 1056px; padding: 64px 69px; overflow-wrap: anywhere;
+  font: 17px/1.55 Arial, sans-serif; color: #172437;
+  display: flex; flex-direction: column; align-items: stretch;
+}
+#cover > * { flex: none; }
+.masthead { display: flex; justify-content: space-between; align-items: baseline; gap: 24px;
+  border-bottom: 2px solid #183553; padding-bottom: 14px; margin-bottom: 38px; font-size: 20px; }
+.masthead span, #cover aside strong { color: #325578; font-size: 12px; letter-spacing: 1.6px;
+  font-weight: bold; text-transform: uppercase; }
+#cover h1 { margin: 0; font-size: 2.1em; line-height: 1.12; letter-spacing: -.6px; }
+.company { color: #245b88; font-size: 1.32em; margin-top: 4px; }
+#cover ul { padding: 0; margin: 1em 0 0; display: flex; flex-wrap: wrap; gap: 7px; list-style: none; }
+#cover li { background: #eaf2f9; color: #17476d; padding: 4px 12px; border-radius: 18px; font: bold .84em/1.4 Arial; }
+#cover section { padding: 1.2em 0; }
+#cover p { margin: .9em 0; }
+#cover aside { margin-top: auto; padding-top: 15px; border-top: 1px solid #aebdcb; color: #3d5063; font-size: .9em; }
+#cover aside strong { display: block; margin-bottom: 6px; }
+#cover.compact, #cover.dense { padding-block: 40px; font-size: 16px; line-height: 1.4; }
+#cover.dense { font-size: 14px; }
+#cover.dense .masthead { margin-bottom: 18px; }
+#cover.dense section { padding-block: .5em; }
+#cover.dense p { margin: .6em 0; }
