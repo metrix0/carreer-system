@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { isAbsolute, relative } from 'node:path';
 import { createApi } from './api';
-import { authenticateOwner, letterWriter } from './adapters';
+import { authenticateOwner } from './adapters';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -17,7 +17,6 @@ const version = required('CV_PROFILE_VERSION');
 if (version !== '1' && version !== '2') throw new Error('Unsupported CV profile version');
 const api = createApi(path, {
   authenticate: authenticateOwner(required('SUPABASE_URL'), required('SUPABASE_PUBLISHABLE_KEY'), Number(version) as 1 | 2),
-  write: letterWriter(required('CV_MODEL_ENDPOINT'), required('CV_MODEL'), process.env.CV_MODEL_KEY),
 });
 
 createServer(async (req, res) => {
@@ -26,7 +25,7 @@ createServer(async (req, res) => {
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > 2048) { res.writeHead(413).end(); return; }
+      if (size > 32768) { res.writeHead(413).end(); return; }
       chunks.push(chunk);
     }
     const headers = new Headers();

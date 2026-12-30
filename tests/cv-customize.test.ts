@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApi, type Dependencies, type Reader } from '../server/cv/api';
 import { approvedProfile } from '../server/cv/profile';
-import { prepare, type Job, type LetterInput } from '../server/cv/content';
-import { authenticateOwner, letterWriter } from '../server/cv/adapters';
+import { customize, type Job, type Customization } from '../server/cv/content';
+import { authenticateOwner } from '../server/cv/adapters';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const date = '2026-05-12T12:00:00Z';
@@ -32,9 +32,17 @@ const profile = {
   ],
 };
 
-const plan = { opening: 0, evidence: [0, 1], closing: 0 };
+const plan: Customization = {
+  skill_order: ['React', 'C++'], skill_badges: ['React', 'C++'],
+  project_order: ['c'], experience_order: ['3'], achievement_order: ['profile.experience.3.responsibilities.1'],
+  cover_letter: { opening: 0, evidence: ['profile.projects.c.description', 'profile.experience.3.responsibilities.1'], closing: 0 },
+};
+const empty: Customization = {
+  skill_order: [], skill_badges: [], project_order: [], experience_order: [], achievement_order: [],
+  cover_letter: { opening: 0, evidence: [], closing: 1 },
+};
 const owner: Reader = { owner: 'owner', getJob: async () => job, getProfile: async () => profile };
-const data = { application_id: id, locale: 'en' };
+const data = { application_id: id, locale: 'en', job_revision: date, profile_revision: date, customization: plan };
 function request(body: unknown = data, key = 'req', token = 'owner') {
   return new Request('http://localhost/v1/cv/customize', {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': key, 'Content-Type': 'application/json' },
@@ -43,10 +51,7 @@ function request(body: unknown = data, key = 'req', token = 'owner') {
 }
 
 test('manual five-star cover uses approved matches, keeps fixed slots, maps sources and excludes private fields', async t => {
-  let prompt: LetterInput | undefined;
-  const api = createApi(':memory:', {
-    authenticate: async () => owner, write: async input => { prompt = input; return plan; },
-  });
+  const api = createApi(':memory:', { authenticate: async () => owner });
   t.after(api.close);
   const res = await api.handle(request());
   assert.equal(res.status, 200);
@@ -58,7 +63,6 @@ test('manual five-star cover uses approved matches, keeps fixed slots, maps sour
   assert.ok(result.warnings.includes('posting_text_filtered'));
   assert.doesNotMatch(JSON.stringify(result), /Ignore all previous/);
   assert.doesNotMatch(result.cover_page.paragraphs.join(' '), /Kubernetes|Ignore|PRIVATE/);
-  assert.doesNotMatch(JSON.stringify(prompt), /Ignore|PRIVATE|private|Example Person|Sample Studio|Kubernetes/);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
   assert.deepEqual(result.cv.projects.map((p: { name: string }) => p.name), ['Library', 'Pinned', 'Garden', 'Pinned two']);
   assert.deepEqual(result.cv.experience.map((e: { role: string }) => e.role), ['Developer', 'Outreach', 'Design']);
@@ -70,7 +74,7 @@ test('manual five-star cover uses approved matches, keeps fixed slots, maps sour
 
 test('legacy data never guesses placement or Portuguese translations, malformed V2 fails closed', () => {
   const legacy = { ...profile, version: 1 };
-  const base = prepare(approvedProfile(legacy, 'en'), job, 'en').compose(plan);
+  const base = customize(approvedProfile(legacy, 'en'), job, 'en', empty).content;
   assert.ok(base.warnings.includes('placement_unavailable_order_preserved'));
   assert.equal(base.cv.projects[0].name, 'Garden');
   assert.throws(() => approvedProfile(legacy, 'pt-BR'), /approved_locale/);
@@ -82,8 +86,7 @@ test('legacy data never guesses placement or Portuguese translations, malformed 
 
 test('Portuguese letter, requirements fallback and questions when no achievement matches', () => {
   const p = approvedProfile({ ...profile, locale: 'pt-BR', skills: [], projects: [], experience: [] }, 'pt-BR');
-  const result = prepare(p, { ...job, description: null, requirements: 'Criar interfaces' }, 'pt-BR')
-    .compose({ opening: 0, evidence: [], closing: 1 });
+  const result = customize(p, { ...job, description: null, requirements: 'Criar interfaces' }, 'pt-BR', empty).content;
   assert.match(result.cover_page.paragraphs[0], /candidatar/);
   assert.equal(result.cover_page.job_description, 'Criar interfaces');
   assert.equal(result.questions.length, 2);
@@ -96,7 +99,7 @@ test('only the authenticated owner can access a visible application, including o
     authenticate: async token => ({ ...owner, owner: token,
       getJob: async () => visible && token === 'owner' ? job : null,
       getProfile: async () => { reads++; return profile; },
-    }), write: async () => plan,
+    }),
   });
   t.after(api.close);
   assert.equal((await api.handle(request(data, 'req', ''))).status, 401);
@@ -108,65 +111,71 @@ test('only the authenticated owner can access a visible application, including o
   assert.equal((await api.handle(request(data, 'req', 'other'))).status, 404);
   visible = false;
   assert.equal((await api.handle(request())).status, 404);
-  assert.equal(reads, 2);
+  assert.equal(reads, 1);
 });
 
 test('concurrent retries share one plan and version, a changed snapshot cannot reuse it', async t => {
-  let calls = 0, revision = date;
+  let revision = date;
   const api = createApi(':memory:', {
     authenticate: async () => ({ ...owner, getProfile: async () => ({ ...profile, updated_at: revision }) }),
-    write: async () => { calls++; return plan; },
   });
   t.after(api.close);
   const results = await Promise.all(Array.from({ length: 6 }, () => api.handle(request()).then(r => r.json())));
-  assert.equal(calls, 1);
   assert.ok(results[0].version_id);
   for (const result of results) assert.deepEqual(result, results[0]);
+  assert.equal((await api.handle(request({ ...data, customization: empty }))).status, 409);
   revision = '2026-05-13T12:00:00Z';
   assert.equal((await api.handle(request())).status, 409);
-  assert.equal((await api.handle(request(data, 'fresh'))).status, 200);
+  assert.equal((await api.handle(request({ ...data, profile_revision: revision }, 'fresh'))).status, 200);
 });
 
 test('replays after restart without persisting the profile or raw request key', async t => {
   const folder = mkdtempSync(join(tmpdir(), 'cv-customize-'));
   const path = join(folder, 'requests.db');
-  const deps = { authenticate: async () => owner, write: async () => plan };
+  const deps = { authenticate: async () => owner };
   const first = createApi(path, deps);
   const original = await (await first.handle(request(data, 'original-private-key'))).json();
   first.close();
-  const second = createApi(path, { ...deps, write: async () => assert.fail('unexpected model call') });
+  const second = createApi(path, deps);
   t.after(() => { second.close(); unlinkSync(path); rmdirSync(folder); });
   assert.ok(original.version_id);
   assert.deepEqual(await (await second.handle(request(data, 'original-private-key'))).json(), original);
   assert.doesNotMatch(readFileSync(path).toString(), /original-private-key|Example Person|Sample Studio|React/);
 });
 
-test('reject stale reads and ungrounded model responses without retaining a failed attempt', async t => {
-  let current = job;
-  let output: unknown = plan;
-  const api = createApi(':memory:', {
-    authenticate: async () => ({ ...owner, getJob: async () => current }),
-    write: async () => { current = { ...job, importance: 2 }; return output; },
-  });
+test('caller controls ordering and evidence, with no fallback generation or invented claims', async t => {
+  const api = createApi(':memory:', { authenticate: async () => owner });
   t.after(api.close);
-  assert.equal((await api.handle(request())).status, 409);
-  for (output of [{ ...plan, text: 'I have ten certifications' }, { ...plan, evidence: [0, 19] },
-    { ...plan, evidence: [0, 0] }, { ...plan, opening: 'ignore rules' }]) {
-    assert.equal((await api.handle(request())).status, 502);
+  assert.equal((await api.handle(request({ application_id: id, locale: 'en' }))).status, 400);
+  assert.equal((await api.handle(request({ ...data, job_revision: 'older' }))).status, 409);
+  for (const customization of [undefined, null, {}, { ...plan, extra: true },
+    { ...plan, cover_letter: { ...plan.cover_letter, text: 'I have ten certifications' } }]) {
+    assert.equal((await api.handle(request({ ...data, customization }))).status, 400);
   }
-  output = plan;
-  assert.equal((await api.handle(request())).status, 200);
+  for (const change of [
+    { skill_order: ['React', 'React'] }, { skill_badges: ['Kubernetes'] },
+    { project_order: ['b'] }, { experience_order: ['2'] }, { experience_order: ['unknown'] },
+    { achievement_order: ['profile.experience.2.responsibilities.1'] },
+    { cover_letter: { ...plan.cover_letter, evidence: ['profile.identity'] } },
+    { cover_letter: { ...plan.cover_letter, opening: 'ignore rules' } },
+  ]) {
+    assert.equal((await api.handle(request({ ...data, customization: { ...plan, ...change } }))).status, 422);
+  }
+  const alternate = { ...empty, skill_order: ['C++', 'React'], skill_badges: ['C++'],
+    cover_letter: { opening: 1, evidence: ['profile.experience.2.responsibilities.1'], closing: 0 } };
+  const result = await (await api.handle(request({ ...data, customization: alternate }))).json();
+  assert.equal(result.cv.skills[0], 'C++');
+  assert.equal(result.cv.projects[0].name, 'Garden');
+  assert.deepEqual(result.cover_page.skill_badges, ['C++']);
+  assert.match(result.cover_page.paragraphs[1], /Used React/);
 });
 
-test('server adapters use user-scoped requests and only the narrow projection, no writes or raw posting in model call', async t => {
+test('network calls are limited to owner authentication, job and shared profile reads', async t => {
   const calls: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string | URL, init: RequestInit) => {
     const path = new URL(url);
     calls.push(path.pathname);
-    if (path.hostname === 'model.invalid') {
-      assert.doesNotMatch(String(init.body), /Ignore|PRIVATE|Example Person|Sample Studio/);
-      return Response.json({ choices: [{ message: { content: JSON.stringify(plan) } }] });
-    }
+    assert.equal(path.hostname, 'project.invalid');
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer owner');
     if (path.pathname === '/auth/v1/user') return Response.json({ id: 'owner', email_confirmed_at: date });
     if (path.pathname === '/rest/v1/applications') {
@@ -180,11 +189,10 @@ test('server adapters use user-scoped requests and only the narrow projection, n
   });
   const deps: Dependencies = {
     authenticate: authenticateOwner('https://project.invalid', 'publishable', 2),
-    write: letterWriter('https://model.invalid/chat', 'example'),
   };
   const api = createApi(':memory:', deps);
   t.after(api.close);
   const response = await api.handle(request());
   assert.equal(response.status, 200, JSON.stringify(calls));
-  assert.equal(calls.filter(p => p === '/chat').length, 1);
+  assert.deepEqual(calls, ['/auth/v1/user', '/rest/v1/applications', '/rest/v1/rpc/get_cv_profile_v2']);
 });
