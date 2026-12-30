@@ -182,7 +182,9 @@ summary{font-weight:600;cursor:pointer}
   .fields{grid-template-columns:1fr}
   .col-date,.col-created_at{width:64px}
   .col-importance{width:44px}
-  .col-portal,.source{display:none}
+  /* Keep the sixth column in the table grid when a full-width divider or detail row spans it. */
+  .jobs .col-portal,.jobs .source{visibility:hidden;width:0;padding:0;overflow:hidden}
+  .jobs .col-portal button{display:none}
   .col-mail{width:35px}
   .col-company,.jobs .col-company{width:25%}
   th button{font-size:10.5px;white-space:normal;text-align:left;line-height:1.1;min-height:34px}
