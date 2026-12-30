@@ -1,120 +1,154 @@
 'use client';
-import {useCallback,useEffect,useMemo,useState,type FormEvent} from 'react';
-import type {Session} from '@supabase/supabase-js';
-import {Radar,ArrowUpRight,ArrowRight,Plus,Search,RefreshCw,LogOut,Check,ChevronDown,ExternalLink,Clock,ShieldCheck,TriangleAlert,Target,Inbox,ListFilter,Archive,CheckCircle2,X,Mail} from 'lucide-react';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {BookOpen,FileText,Flag,LogOut,Plus,Radar,RefreshCw,Search,Wifi} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
-import {dateLabel,taskOwner,metrics,safeUrl,sortTasks,stages,stageLabels,type Application,type Stage,type StageEvent,type Task} from '@/lib/model';
-import {demoData} from '@/lib/demo';
-import {sharedBrowserUrl} from '@/lib/shared-browser';
+import {entries,lanes,progress,sessionState,type Board,type Job,type Action} from '@/lib/board';
+import {dateLabel,safeUrl,sortTasks} from '@/lib/model';
+import {completeAction,loadBoard,saveJob} from '@/lib/tracker';
+import {preview} from '@/lib/preview';
 import Dialog from './dialog';
-import SubmissionDetails from './submission-details';
 import Knowledge from './knowledge';
-const columns='id,source_key,company,position,stage,outcome,score,salary,remote,eligibility,deadline,source_url,next_action,responsible,submitted_at,submission_verified,confirmation,notes,source_status,created_at,updated_at,submission_details:source_data->submission_details';
-export default function Dashboard(){
- const [knowledgeOpen,setKnowledgeOpen]=useState(false);
- const [session,setSession]=useState<Session|null>(null),[ready,setReady]=useState(false),[demo,setDemo]=useState(false),[apps,setApps]=useState<Application[]>([]),[tasks,setTasks]=useState<Task[]>([]),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState(''),[archive,setArchive]=useState(false),[taskFilters,setTaskFilters]=useState<Record<'human'|'ai',string>>({human:'all',ai:'all'}),[selected,setSelected]=useState<Application|null>(null),[events,setEvents]=useState<StageEvent[]>([]),[adding,setAdding]=useState(false),[synced,setSynced]=useState<string|null>(null);
- const refresh=useCallback(async()=>{setLoading(true);setError('');try{
-  const [a,t]=await Promise.all([supabase.from('applications').select(columns).order('score',{ascending:false}),supabase.from('tasks').select('*')]);
-  if(a.error||t.error)throw a.error||t.error;
-  setApps(a.data as Application[]);setTasks((t.data as Task[]).filter(task=>!task.notes.startsWith('[dismissed]')));setSynced(new Date().toISOString());
- }catch(e){setError(e instanceof Error?e.message:'Could not load your pipeline. Please retry.');}finally{setLoading(false);}},[]);
- useEffect(()=>{supabase.auth.getSession().then(({data,error})=>{if(error)setError(error.message);setSession(data.session);setReady(true);});const {data}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s));return()=>data.subscription.unsubscribe();},[]);
- useEffect(()=>{if(session&&!demo)void refresh();},[session,demo,refresh]);
- useEffect(()=>{if(!session||demo)return;const tick=()=>void refresh();window.addEventListener('focus',tick);const timer=setInterval(tick,60000);return()=>{clearInterval(timer);window.removeEventListener('focus',tick);};},[session,demo,refresh]);
- const open=async(app:Application)=>{setSelected(app);setEvents([]);if(!demo){const r=await supabase.from('stage_events').select('*').eq('application_id',app.id).order('created_at',{ascending:false});if(r.error)setError(r.error.message);else setEvents(r.data as StageEvent[]);}};
- async function patch(app:Application,values:Partial<Application>){setSaving(true);setError('');try{
-  if(values.stage&&values.stage!=='discovered'&&!(values.submission_verified??app.submission_verified))throw new Error('Add submission evidence before advancing this application.');
-  if(demo){setApps(prev=>prev.map(a=>a.id===app.id?{...a,...values,updated_at:new Date().toISOString()}:a));setSelected(null);return;}
-  const result=await supabase.from('applications').update(values).eq('id',app.id).eq('updated_at',app.updated_at).select(columns).single();
-  if(result.error)throw new Error('Could not save. Refresh and retry: '+result.error.message);
-  setApps(prev=>prev.map(a=>a.id===app.id?result.data as Application:a));setSelected(null);setNotice('Application updated.');
- }catch(e){setError(e instanceof Error?e.message:'Update failed');}finally{setSaving(false);}}
- async function complete(task:Task){setSaving(true);setError('');const values={status:'completed' as const,completed_at:new Date().toISOString()};if(demo){setTasks(prev=>prev.map(t=>t.id===task.id?{...t,...values}:t));setSaving(false);return;}const r=await supabase.from('tasks').update(values).eq('id',task.id).select().single();if(r.error)setError(r.error.message);else setTasks(prev=>prev.map(t=>t.id===task.id?r.data as Task:t));setSaving(false);}
- async function dismiss(task:Task){setSaving(true);setError('');try{if(!demo){const r=await supabase.from('tasks').update({notes:'[dismissed] '+task.notes}).eq('id',task.id).select('id').single();if(r.error)throw r.error;}setTasks(prev=>prev.filter(t=>t.id!==task.id));}catch(e){setError(e instanceof Error?e.message:'Could not dismiss action.');}finally{setSaving(false);}}
- async function addTask(e:FormEvent<HTMLFormElement>,app:Application){e.preventDefault();setSaving(true);const f=new FormData(e.currentTarget);const row={application_id:app.id,title:String(f.get('title')),status:String(f.get('status')),last_stage:app.stage,responsible:String(f.get('responsible')),deadline:String(f.get('deadline'))||null,url:app.source_url,notes:''};if(demo){setTasks(prev=>[...prev,{...row,id:crypto.randomUUID(),created_at:new Date().toISOString(),completed_at:null} as Task]);}else{const r=await supabase.from('tasks').insert(row).select().single();if(r.error)setError(r.error.message);else setTasks(prev=>[...prev,r.data as Task]);}setSaving(false);}
- const stats=metrics(apps,tasks);const filtered=apps.filter(a=>(archive?a.outcome!=='active':a.outcome==='active')&&`${a.company} ${a.position} ${a.source_key}`.toLowerCase().includes(query.toLowerCase()));
- const activeIds=useMemo(()=>new Set(apps.filter(a=>a.outcome==='active').map(a=>a.id)),[apps]);
- const openTasks=tasks.filter(t=>t.status!=='completed'&&(t.gmail_thread_id||(t.application_id&&activeIds.has(t.application_id))));
- const queue=sortTasks(openTasks).filter(t=>{
-  const app=apps.find(a=>a.id===t.application_id);
-  const searchable=[app?.company,app?.position,t.title,t.gmail_thread_id?'email':null];
-  return searchable.join(' ').toLowerCase().includes(query.toLowerCase());
- });
- const humanTasks=openTasks.filter(t=>taskOwner(t)==='human');
- const aiTasks=openTasks.filter(t=>taskOwner(t)==='ai');
- function enterDemo(){const d=demoData();setApps(d.apps);setTasks(d.tasks);setDemo(true);setSynced(null);setError('');}
- if(!ready)return <main className="splash"><Radar size={36}/><p>Opening your radar…</p></main>;
- if(!session&&!demo)return <Auth onDemo={enterDemo}/>;
- return <div className="shell">
- <div className="main-wrap"><header className="topbar"><a className="brand" href="/"><Radar size={22}/>Career Radar</a><div className="topbar-right"><button className="knowledge-button" onClick={()=>setKnowledgeOpen(true)}>Knowledge</button><span className={'sync '+(loading?'loading':'')}><i/>{demo?'Demo':loading?'Syncing…':synced?new Date(synced).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})+' BRT':''}</span><button className="icon-button" title="Sign out" aria-label="Sign out" onClick={async()=>{if(demo){setDemo(false);setApps([]);setTasks([]);}else{await supabase.auth.signOut();setApps([]);setTasks([]);}}}><LogOut size={17}/></button></div></header>
- <main>
- {knowledgeOpen&&(session||demo)?<Knowledge key={demo?'demo':session!.user.id} demo={demo} onClose={()=>setKnowledgeOpen(false)}/>:null}
- {demo?<div className="demo-banner"><span>Preview mode · Illustrative data. Changes stay in this session.</span><button onClick={()=>{setDemo(false);setApps([]);setTasks([]);}}>Exit preview <X size={14}/></button></div>:null}
- {error?<div className="alert error" role="alert"><TriangleAlert size={18}/><span>{error}</span><button onClick={()=>setError('')} aria-label="Dismiss error"><X size={16}/></button></div>:null}
- {notice?<div className="alert success" role="status"><CheckCircle2 size={18}/>{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss notification"><X size={16}/></button></div>:null}
- <section className="page-heading"><h1>Dashboard</h1><button className="button primary" onClick={()=>setAdding(true)}><Plus size={17}/>Add opportunity</button></section>
- <section className="kpis" aria-label="Pipeline metrics"><Kpi label="Submitted this week" value={stats.thisWeek} footer={`${stats.lastWeek} last week`}/><Kpi label="Active applications" value={stats.active}/><Kpi label="Interviews & offers" value={stats.interviews}/><Kpi label="Your actions" value={humanTasks.length} footer={`${humanTasks.filter(t=>t.status==='blocked').length} blocked`}/><Kpi label="AI actions" value={aiTasks.length} footer={`${aiTasks.filter(t=>t.status==='blocked').length} blocked`}/></section>
- <section id="pipeline" className="pipeline"><div className="section-heading"><div><h2>Pipeline <span className="count">{filtered.length}</span></h2></div><div className="tools"><label className="search"><Search size={16}/><input aria-label="Search opportunities" placeholder="Search…" value={query} onChange={e=>setQuery(e.target.value)}/>{query?<button aria-label="Clear search" onClick={()=>setQuery('')}><X size={14}/></button>:null}</label><button className="icon-button outlined" aria-label="Refresh pipeline" disabled={loading} onClick={()=>demo?enterDemo():void refresh()}><RefreshCw size={16} className={loading?'spin':''}/></button></div></div><div className="pipeline-tabs"><button className={!archive?'chosen':''} onClick={()=>setArchive(false)}>Active <span>{apps.filter(a=>a.outcome==='active').length}</span></button><button className={archive?'chosen':''} onClick={()=>setArchive(true)}>Archive <span>{apps.filter(a=>a.outcome!=='active').length}</span></button></div>
- {loading&&apps.length===0?<div className="empty-panel">Loading your opportunities…</div>:archive?<div className="archive-list">{filtered.map(a=><button key={a.id} className="archive-row" onClick={()=>void open(a)}><span className="company-icon">{a.company.slice(0,2)}</span><div><strong>{a.company}</strong><p>{a.position}</p></div><span className={'badge '+(a.outcome==='rejected'?'danger':'neutral')}>{a.outcome}</span><ArrowUpRight size={16}/></button>)}{!filtered.length?<div className="empty-panel">No archived opportunities match your search.</div>:null}</div>:<div className="kanban">{stages.map(stage=>{const cards=filtered.filter(a=>a.stage===stage).sort((a,b)=>b.score-a.score);return <section className={'kanban-column col-'+stage} key={stage} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const a=apps.find(a=>a.id===e.dataTransfer.getData('text/plain'));if(a&&a.stage!==stage)void patch(a,{stage});}}><div className="column-heading"><span className="stage-dot"/><h3>{stageLabels[stage]}</h3><span className="column-count">{cards.length}</span></div><div className="column-cards">{cards.map(a=><button draggable onDragStart={e=>e.dataTransfer.setData('text/plain',a.id)} className="job-card" key={a.id} onClick={()=>void open(a)}><div className="card-top"><span className="company-icon">{a.company.slice(0,2)}</span></div><div className="company-name">{a.company}</div><h4>{a.position}</h4>{a.salary&&a.salary.toUpperCase()!=='UNKNOWN'?<p className="salary">{a.salary.length>60?a.salary.slice(0,58)+'…':a.salary}</p>:null}<div className="card-badges">{tasks.some(t=>t.application_id===a.id&&t.status==='blocked')?<span className="badge blocked">Blocked</span>:!a.submission_verified?<span className="badge neutral">Unverified</span>:null}</div><div className="card-bottom"><span>{a.deadline?<><Clock size={12}/>{dateLabel(a.deadline)}</>:null}</span><ArrowUpRight size={15}/></div></button>)}{!cards.length?<div className="column-empty"><span>{stage==='interview'?<Target size={20}/>:<Plus size={18}/>}</span><p>No applications</p></div>:null}</div></section>;})}</div>}
- </section>
- {(['human','ai'] as const).map(owner=>{
-  const filter=taskFilters[owner];
-  const ownerQueue=queue.filter(t=>taskOwner(t)===owner&&(filter==='all'||t.status===filter||(filter==='emails'&&t.gmail_thread_id)));
-  return <section id={owner==='human'?'your-actions':'ai-actions'} key={owner} className="actions">
-   <div className="section-heading">
-    <h2>{owner==='human'?'Your actions':'AI actions'} <span className="count">{ownerQueue.length}</span></h2>
-    <label className="filter">
-     <ListFilter size={16}/>
-     <select aria-label={owner==='human'?'Filter your actions':'Filter AI actions'} value={filter} onChange={e=>setTaskFilters(prev=>({...prev,[owner]:e.target.value}))}>
-      <option value="all">All actions</option>
-      {owner==='human'&&<option value="emails">Emails</option>}
-      <option value="blocked">Blocked</option>
-      <option value="pending">Remaining</option>
-     </select>
-     <ChevronDown size={14}/>
-    </label>
-   </div>
-   <div className="table-scroll">
-    <table>
-     <thead><tr><th>COMPANY / ACTION</th><th>LAST STAGE</th><th>STATUS</th><th>DEADLINE</th><th><span className="sr-only">Actions</span></th></tr></thead>
-     <tbody>{ownerQueue.map(t=>{
-      const app=apps.find(a=>a.id===t.application_id);
-      const email=Boolean(t.gmail_thread_id);
-      const late=t.deadline&&t.deadline<new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
-      const url=safeUrl(t.url);
-      const sharedUrl=owner==='human'&&!email&&url?sharedBrowserUrl(url,t.id):undefined;
-      const linkLabel=email?'Open email in Gmail':sharedUrl?'Open in shared Edge session':'Open link';
-      return <tr key={t.id}>
-       <td>
-        {app?<button className="table-title" onClick={()=>void open(app)}>{app.company} <ArrowUpRight size={12}/></button>:<span className="table-title">Email</span>}
-        <p>{t.title}</p>
-        {email&&t.notes&&<p>{t.notes}</p>}
-       </td>
-       <td>{t.last_stage?<span className={'stage-label stage-'+t.last_stage}><i/>{stageLabels[t.last_stage]}</span>:'—'}</td>
-       <td><span className={'badge '+(t.status==='blocked'?'blocked':'ready')}>{t.status==='blocked'?'Blocked':'Remaining'}</span></td>
-       <td className={late?'overdue':''}>{t.deadline?dateLabel(t.deadline):'—'}{late?<small>Overdue</small>:null}</td>
-       <td className="row-actions">
-        {url&&<a href={sharedUrl||url} target={sharedUrl?undefined:'_blank'} rel="noreferrer" title={linkLabel} className="icon-button" aria-label={email?linkLabel:'Open '+app?.company+' action'}>{email?<Mail size={16}/>:<ExternalLink size={16}/>}</a>}
-        <button className="icon-button complete" disabled={saving} aria-label={'Mark complete: '+t.title} onClick={()=>void complete(t)}><Check size={17}/></button>
-        {owner==='human'&&<button className="icon-button" disabled={saving} title="Dismiss action" aria-label={'Dismiss action: '+t.title} onClick={()=>void dismiss(t)}><X size={17}/></button>}
-       </td>
-      </tr>;
-     })}</tbody>
-    </table>
-    {!ownerQueue.length&&<div className="empty-panel"><CheckCircle2 size={24}/><strong>{filter==='emails'?'No emails to review':'No open actions'}</strong></div>}
-   </div>
-  </section>;
- })}
+import JobForm from './job-form';
+import LaneTable from './lane';
 
- </main></div>
- {adding?<Dialog title="Add an opportunity" onClose={()=>setAdding(false)}><form className="form-grid" onSubmit={async e=>{e.preventDefault();setSaving(true);setError('');const f=new FormData(e.currentTarget);const row={company:String(f.get('company')).trim(),position:String(f.get('position')).trim(),source_url:String(f.get('source_url')),salary:String(f.get('salary'))||'UNKNOWN',score:Number(f.get('score')),source_key:'manual-'+crypto.randomUUID()};if(demo){const base=demoData().apps[3];setApps(prev=>[...prev,{...base,...row,id:crypto.randomUUID()}]);setAdding(false);}else{const r=await supabase.from('applications').insert(row).select(columns).single();if(r.error)setError(r.error.message);else{setApps(prev=>[...prev,r.data as Application]);setAdding(false);}}setSaving(false);}}><label>Company<input name="company" required maxLength={150}/></label><label>Position<input name="position" required maxLength={300}/></label><label className="wide">Application URL<input name="source_url" type="url" placeholder="https://…"/></label><label>Monthly salary<input name="salary" placeholder="UNKNOWN"/></label><label>Score / 100<input name="score" type="number" min="0" max="100" defaultValue="80" required/></label><p className="form-help wide">Saves the opportunity without applying.</p><button className="button primary wide" disabled={saving}>{saving?'Saving…':'Add opportunity'}</button></form></Dialog>:null}
- {selected?<Dialog title={selected.company} onClose={()=>setSelected(null)}><p className="detail-position">{selected.position}</p><div className="detail-links">{safeUrl(selected.source_url)?<a href={safeUrl(selected.source_url)} target="_blank" rel="noreferrer">Open recruitment portal <ExternalLink size={14}/></a>:null}<span>{selected.source_key}</span></div><form key={selected.id} className="form-grid" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const verified=f.get('verified')==='on';void patch(selected,{stage:String(f.get('stage')) as Stage,outcome:String(f.get('outcome')) as Application['outcome'],next_action:String(f.get('next_action')),confirmation:String(f.get('confirmation')),submission_verified:verified,submitted_at:verified&&f.get('submitted_at')?String(f.get('submitted_at'))+'T12:00:00-03:00':null});}}><label>Kanban stage<select name="stage" defaultValue={selected.stage}>{stages.map(s=><option value={s} key={s}>{stageLabels[s]}</option>)}</select></label><label>Outcome<select name="outcome" defaultValue={selected.outcome}><option value="active">Active</option><option value="rejected">Rejected</option><option value="closed">Closed</option><option value="excluded">Excluded</option></select></label><label className="wide">Next action<textarea name="next_action" defaultValue={selected.next_action}/></label><label className="check-label wide"><input type="checkbox" name="verified" defaultChecked={selected.submission_verified}/>Verified submission</label><label className="wide">Confirmation / evidence<textarea name="confirmation" defaultValue={selected.confirmation} placeholder="ATS receipt, confirmation message, or email ID"/></label><label>Verified submission date<input type="date" name="submitted_at" defaultValue={selected.submitted_at?.slice(0,10)||''}/></label><div className="detail-facts"><span>Score</span><strong>{selected.score}/100</strong></div><div className="detail-facts"><span>Salary</span><strong>{selected.salary}</strong></div><button disabled={saving} className="button primary wide">{saving?'Saving…':'Save changes'}</button></form>
- <SubmissionDetails application={selected}/>
- <details className="source-details"><summary>Details</summary><p>{selected.source_status}</p><p>{selected.remote}</p><p>{selected.eligibility}</p><p>{selected.notes}</p></details><h3 className="detail-section-title">Open actions</h3>{tasks.filter(t=>t.application_id===selected.id&&t.status!=='completed').map(t=><div className="detail-task" key={t.id}><span className={'badge '+(t.status==='blocked'?'blocked':'ready')}>{taskOwner(t)==='human'?'You':'AI'} · {t.status}</span><p>{t.title}</p><button className="icon-button complete" disabled={saving} onClick={()=>void complete(t)} aria-label={'Complete '+t.title}><Check size={16}/></button></div>)}<details className="source-details"><summary>Add an action</summary><form className="form-grid" onSubmit={e=>void addTask(e,selected)}><label className="wide">Action<input name="title" required maxLength={1000}/></label><label>Status<select name="status"><option value="pending">Remaining</option><option value="blocked">Blocked</option></select></label><label>Assigned to<select name="responsible" defaultValue="Agent"><option value="Agent">AI</option><option value="Candidate">You</option></select></label><label>Deadline<input name="deadline" type="date"/></label><button className="button secondary" disabled={saving}>Add action</button></form></details><h3 className="detail-section-title">Stage history</h3><div className="timeline">{events.map(ev=><div key={ev.id}><i/><p><strong>{ev.from_stage?stageLabels[ev.from_stage]+' → ':''}{stageLabels[ev.to_stage]}</strong><small>{dateLabel(ev.created_at)} · {ev.event_type.replaceAll('_',' ')}</small>{ev.evidence?<span>{ev.evidence}</span>:null}</p></div>)}{!events.length?<p className="muted">{demo?'History is available for live applications.':'No stage events recorded yet.'}</p>:null}</div></Dialog>:null}
- </div>;
+function Brand(){return <div className="brand"><Radar size={25}/>Career Radar</div>;}
+
+export default function Dashboard(){
+  const [user,setUser]=useState<string|null|undefined>(undefined);
+  const [demo,setDemo]=useState(false);
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange((_,session)=>setUser(session?.user.id??null));
+    return ()=>data.subscription.unsubscribe();
+  },[]);
+  if(user===undefined)return <main className="auth"><Brand/></main>;
+  if(!user&&!demo)return <SignIn explore={()=>setDemo(true)}/>;
+  return <Workspace key={demo?'demo':user} demo={demo} exit={()=>setDemo(false)}/>;
 }
-function Kpi({label,value,footer}:{label:string;value:number;footer?:string}){return <article className="kpi"><div className="kpi-top">{label}</div><div className="kpi-value">{value}</div>{footer?<div className="kpi-footer">{footer}</div>:null}</article>;}
-function Auth({onDemo}:{onDemo:()=>void}){
- const [mode,setMode]=useState<'login'|'signup'|'magic'>('login'),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
- return <main className="auth-page"><div className="auth-story"><a className="brand" href="/"><span className="brand-icon"><Radar size={26}/></span><span>career<span className="brand-light">radar</span></span></a><div className="auth-copy"><div className="eyebrow">LESS SCATTER. MORE MOMENTUM.</div><h1>Your next chapter.<br/><span>Within reach.</span></h1><p>All your opportunities, next steps, and progress. One focused space to move your career forward.</p><div className="auth-steps"><span>Discover</span><ArrowRight size={15}/><span>Apply</span><ArrowRight size={15}/><strong>Interview</strong></div></div><small>Interview &gt; application &gt; recommendation.</small></div><div className="auth-form-wrap"><div className="auth-form"><span className="auth-radar"><Radar size={30}/></span><h2>{mode==='signup'?'Create your account':'Welcome to your workspace'}</h2><p>Your next move starts with a clear view.</p><form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');setMessage('');const f=new FormData(e.currentTarget),email=String(f.get('email')),password=String(f.get('password'));try{const r=mode==='signup'?await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}}):mode==='magic'?await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}}):await supabase.auth.signInWithPassword({email,password});if(r.error)throw r.error;if(mode==='signup'&&!('session' in r.data&&r.data.session))setMessage('Check your email to confirm your account and sign in.');else if(mode==='magic')setMessage('Check your email for your sign-in link.');}catch(err){setError(err instanceof Error?err.message:'Sign-in failed.');}finally{setBusy(false);}}}><label>Email address<input type="email" name="email" placeholder="you@example.com" required autoComplete="email"/></label>{mode!=='magic'?<label>Password<input type="password" name="password" minLength={8} placeholder="At least 8 characters" required autoComplete={mode==='signup'?'new-password':'current-password'}/></label>:null}{error?<div className="alert error" role="alert">{error}</div>:null}{message?<div className="alert success" role="status">{message}</div>:null}<button className="button primary" disabled={busy}>{busy?'Please wait…':mode==='signup'?'Create account':mode==='magic'?'Send sign-in link':'Sign in'}<ArrowRight size={16}/></button></form><div className="auth-options"><button onClick={()=>{setMode(mode==='signup'?'login':'signup');setError('');setMessage('');}}>{mode==='signup'?'Already have an account? Sign in':'First visit? Create your account'}</button><button onClick={()=>{setMode(mode==='magic'?'login':'magic');setError('');setMessage('');}}>{mode==='magic'?'Use password instead':'Sign in with an email link'}</button></div><div className="auth-divider"><span>or take a look around</span></div><button className="button secondary" onClick={onDemo}>Explore the dashboard <ArrowUpRight size={16}/></button><p className="auth-note"><ShieldCheck size={14}/>Your pipeline is private. Only the verified workspace owner can access it.</p></div></div></main>;
+
+function Workspace({demo,exit}:{demo:boolean;exit:()=>void}){
+  const [board,setBoard]=useState<Board>(()=>demo?preview():{jobs:[],actions:[],portals:[]});
+  const [error,setError]=useState(''),[loading,setLoading]=useState(!demo);
+  const [query,setQuery]=useState(''),[stars,setStars]=useState(''),[archive,setArchive]=useState(false);
+  const [panel,setPanel]=useState<'knowledge'|'flags'|'sessions'|null>(null);
+  const [form,setForm]=useState<{job:Job|null;receipt:boolean}|null>(null);
+  const generation=useRef(0);
+  const refresh=useCallback(async()=>{
+    if(demo)return;
+    const token=++generation.current;
+    setLoading(true);
+    try{
+      const next=await loadBoard();
+      if(token===generation.current){setBoard(next);setError('');}
+    }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Could not load the dashboard.');}
+    finally{if(token===generation.current)setLoading(false);}
+  },[demo]);
+  useEffect(()=>{
+    void refresh();
+    window.addEventListener('focus',refresh);
+    const timer=setInterval(refresh,60000);
+    return ()=>{generation.current++;window.removeEventListener('focus',refresh);clearInterval(timer);};
+  },[refresh]);
+
+  async function save(job:Job|null,changes:Partial<Job>){
+    if(changes.source_url&&board.jobs.some(j=>j.id!==job?.id&&safeUrl(j.source_url)===changes.source_url))throw new Error('This posting is already registered.');
+    const updated=await saveJob(job,changes,demo);
+    generation.current++;setLoading(false);
+    setBoard(b=>({...b,jobs:job?b.jobs.map(j=>j.id===updated.id?updated:j):[updated,...b.jobs]}));
+    if(!job){setArchive(false);setStars('');setQuery('');}
+  }
+
+  async function archiveJob(job:Job){
+    try{await save(job,{outcome:job.outcome==='active'?'closed':'active'});}
+    catch(e){setError(e instanceof Error?e.message:'Could not update job.');}
+  }
+
+  async function finish(t:Action){
+    try{
+      const updated=await completeAction(t,demo);
+      generation.current++;setLoading(false);
+      setBoard(b=>({...b,actions:b.actions.map(a=>a.id===updated.id?updated:a)}));
+    }catch(e){setError(e instanceof Error?e.message:'Could not complete action.');setPanel(null);}
+  }
+
+  const rows=entries(board,archive,query,stars);
+  const counts=progress(board.jobs);
+  const manual=board.jobs.filter(j=>j.importance===5&&!j.submission_verified&&j.outcome==='active');
+  const flags=sortTasks(board.actions.filter(t=>t.status!=='completed'&&!t.notes.startsWith('[dismissed]')));
+  const portals=board.portals;
+  const issues=portals.filter(p=>['login','offline','blocked'].includes(p.state));
+  const close=()=>setPanel(null);
+  return <>
+    <header><Brand/>{demo&&<span className="tag">Preview · Sample data</span>}
+      <div className="tools">
+        <button onClick={()=>setPanel('knowledge')}><BookOpen size={16}/>Knowledge</button>
+        <button className="primary" disabled title="CV generation is not connected yet"><FileText size={16}/>Generate CV</button>
+        <button className="plain" title={demo?'Exit preview':'Sign out'} aria-label={demo?'Exit preview':'Sign out'} onClick={async()=>{
+          if(demo)exit();else if((await supabase.auth.signOut()).error)setError('Could not sign out. Try again.');
+        }}><LogOut size={17}/></button>
+      </div>
+    </header>
+    <main className="workspace">
+      <div className="overview">
+        <div><h1>Applications</h1><div className="progress"><strong>{counts.month} / 200</strong> this month <progress max={200} value={counts.month}/><span title="This calendar month and the previous five">{counts.six} / 1,200 in six months</span></div></div>
+        <button className="sessions" onClick={()=>setPanel('sessions')}>
+          <Wifi size={15}/>Portals
+          {!portals.length?' · Unchecked':portals.slice(0,4).map(p=><span key={p.portal} title={sessionState(p)}><i className={sessionState(p)}/>{p.portal}</span>)}
+          {portals.length>4&&' +'+(portals.length-4)}
+          {!!issues.length&&<strong>{issues.length} {issues.length===1?'needs':'need'} attention</strong>}
+        </button>
+      </div>
+      <div className="bar">
+        <div className="tools">
+          <label className="search"><Search size={16}/><input type="search" aria-label="Search jobs" placeholder="Search jobs…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+          <select aria-label="Importance filter" value={stars} onChange={e=>setStars(e.target.value)}><option value="">All ratings</option>{[5,4,3,2,1,0].map(n=><option key={n} value={n}>{n} stars{n===5?' · Manual':''}</option>)}<option value="null">Unrated</option></select>
+          <select aria-label="Job status" value={archive?'archive':'active'} onChange={e=>setArchive(e.target.value==='archive')}><option value="active">Active</option><option value="archive">Archive</option></select>
+        </div>
+        <div className="tools">
+          {!demo&&<button aria-label="Refresh" disabled={loading} onClick={refresh}><RefreshCw size={15}/></button>}
+          <button onClick={()=>setPanel('flags')}><Flag size={15}/>Flags {manual.length+flags.length}</button>
+          <button className="primary" onClick={()=>setForm({job:null,receipt:false})}><Plus size={16}/>Add job</button>
+        </div>
+      </div>
+      {error&&<p role="alert">{error}</p>}
+      {loading&&!board.jobs.length?<p role="status">Loading jobs…</p>:<div className="board">{lanes.map(lane=>
+        <LaneTable key={lane} lane={lane} demo={demo} rows={rows[lane]} edit={(job,receipt)=>setForm({job,receipt})} archive={archiveJob}/>
+      )}</div>}
+    </main>
+    {panel==='knowledge'&&<Knowledge demo={demo} onClose={close}/>}
+    {panel==='sessions'&&<Dialog title="Portal sessions" onClose={close}>
+      <p>Agents record session checks during Gather and Apply. Active checks expire after one hour.</p>
+      {!portals.length&&<p>No sessions checked yet.</p>}
+      {portals.map(p=><div key={p.portal} className="item"><span><a href={safeUrl(p.url)} target="_blank" rel="noreferrer">{p.portal} ↗</a><small>{new Date(p.checked_at).toLocaleString()} · {p.reason}</small></span><span><i className={sessionState(p)}/>{sessionState(p)}</span></div>)}
+    </Dialog>}
+    {panel==='flags'&&<Dialog title="Flags" onClose={close}>
+      <h3>Manual applications · {manual.length}</h3>
+      {manual.map(j=><div key={j.id} className="item"><span>{j.company} · {j.position}<small>{dateLabel(j.deadline)}</small></span><button onClick={()=>{setQuery(j.company);setStars('5');setArchive(false);close();}}>View job</button></div>)}
+      <h3>Open actions · {flags.length}</h3>
+      {flags.map(t=><div key={t.id} className="item"><span>{board.jobs.find(j=>j.id===t.application_id)?.company} · {t.title}<small>{t.responsible} · {dateLabel(t.deadline)} {t.notes}</small>{safeUrl(t.url)&&<a href={safeUrl(t.url)} target="_blank" rel="noreferrer">Open ↗</a>}</span>
+        <button onClick={()=>finish(t)}>Done</button></div>)}
+    </Dialog>}
+    {form&&<JobForm {...form} close={()=>setForm(null)} save={changes=>save(form.job,changes)}/>}
+  </>;
+}
+
+function SignIn({explore}:{explore:()=>void}){
+  const [magic,setMagic]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  return <main className="auth"><div className="signin"><Brand/><h1>Sign in</h1>
+    <form onSubmit={async e=>{
+      e.preventDefault();setMessage('');setBusy(true);
+      const f=new FormData(e.currentTarget),email=String(f.get('email')).trim();
+      try{
+        const {error}=magic?await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin}}):
+          await supabase.auth.signInWithPassword({email,password:String(f.get('password'))});
+        if(error)setMessage(error.message);else if(magic)setMessage('Check your email for a sign-in link.');
+      }catch{setMessage('Unable to sign in. Try again.');}finally{setBusy(false);}
+    }}>
+      <label>Email address<input type="email" name="email" required autoComplete="email"/></label>
+      {!magic&&<label>Password<input type="password" name="password" required autoComplete="current-password"/></label>}
+      {message&&<p role="status">{message}</p>}
+      <button disabled={busy} className="primary">{busy?'Please wait…':magic?'Send sign-in link':'Sign in'}</button>
+    </form>
+    <button className="plain" onClick={()=>{setMagic(!magic);setMessage('');}}>{magic?'Use password':'Sign in with an email link'}</button>
+    <button onClick={explore}>Explore the dashboard</button>
+  </div></main>;
 }

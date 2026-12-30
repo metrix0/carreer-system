@@ -17,9 +17,9 @@ The dashboard's **Knowledge** button reads the complete, owner-only contents of 
 
 Use this short entry point in the Recruiting project settings. Keep operating rules and candidate facts in their maintained sources:
 
-> Manage Career Radar. Before recruiting or development work, read and follow the current https://github.com/metrix0/carreer-system/blob/main/AGENTS.md. Load the live tracker and private Candidate Knowledge as directed there. Follow my current request; save durable corrections in the appropriate source. Keep replies brief.
+> Before work, read https://github.com/metrix0/carreer-system/blob/main/AGENTS.md and run only the requested task. Choose Build, Gather, Apply, or Followed up. Keep replies brief.
 
-The existing automation also references AGENTS.md. Its schedule and enabled state are managed in Automations; README does not assert execution state.
+Manual prompts and schedules select the task outside the dashboard. The dashboard reads last-observed portal sessions, never credentials. Agents record checks in `portal_sessions`. Active observations expire after one hour. Legacy opportunities remain unrated until reviewed in Gather. The Apply queue excludes unrated and five-star roles. Verified submissions stay in the log when a positive thread also appears in Followed up.
 
 ## Development
 

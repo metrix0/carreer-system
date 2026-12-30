@@ -18,8 +18,8 @@ export default function SubmissionDetails({application}: {application: Applicati
  if (!application.submission_verified) return null;
  const details = readSubmissionDetails(application.submission_details);
 
- return <section className="submission-details" aria-labelledby="submission-details-heading">
-  <h3 className="detail-section-title" id="submission-details-heading">What was sent</h3>
+ return <section className="submission-details" aria-label="What was sent">
+  <h3 className="detail-section-title">What was sent</h3>
   {details ? <>
    <AnswerGroup title="Custom answers" answers={details.customAnswers}/>
    <AnswerGroup title="Other answers" answers={details.otherAnswers}/>
