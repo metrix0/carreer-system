@@ -18,13 +18,9 @@ export async function loadBoard():Promise<Board>{
   return {jobs,actions,portals};
 }
 
-export async function saveJob(job:Job|null, changes:Partial<Job>, demo:boolean) {
+export async function saveJob(job:Job|null, changes:Partial<Job>) {
   const {submission_details,...fields}=changes;
   const insert={...fields,source_key:'web:'+changes.source_url};
-  if(demo){
-    const stamp=new Date().toISOString();
-    return {...(job??{...insert,id:crypto.randomUUID(),stage:'discovered',outcome:'active',score:0,submission_verified:false,created_at:stamp,notes:''}),...changes,updated_at:stamp} as Job;
-  }
   const table=supabase.from('applications');
   let patch:Record<string,unknown>=fields;
   if (job && submission_details) {
@@ -38,9 +34,8 @@ export async function saveJob(job:Job|null, changes:Partial<Job>, demo:boolean) 
   return result.data as unknown as Job;
 }
 
-export async function completeAction(task:Action,demo:boolean){
+export async function completeAction(task:Action){
   const changes={status:'completed' as const,completed_at:new Date().toISOString()};
-  if(demo) return {...task,...changes};
   const {data,error}=await supabase.from('tasks').update(changes).eq('id',task.id).eq('status',task.status).eq('title',task.title).select().single();
   if (error) throw new Error('Could not complete this action. Refresh and retry.');
   return data as Action;

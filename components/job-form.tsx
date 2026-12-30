@@ -27,9 +27,11 @@ export default function JobForm({job,receipt,close,save}:Props){
         const details={custom_answers:answers,other_answers:[]};
         if(answers.length && readSubmissionDetails(details)?.customAnswers.length!==answers.length)
           throw new Error('Remove empty or private fields before saving.');
-        if(!value('confirmation')) throw new Error('Add a receipt reference.');
-        await save({submission_verified:true,submitted_at:value('date')+'T00:00:00-03:00',stage:'subscribed',
-          confirmation:value('confirmation'),...(answers.length?{submission_details:details}:{})});
+        const now=new Date();
+        const submitted_at=value('date')===day(now)?now.toISOString():value('date')+'T00:00:00-03:00';
+        await save({submission_verified:true,submitted_at,stage:'subscribed',
+          confirmation:value('confirmation')||(job?.source_key.startsWith('synthetic:')?'Synthetic receipt':'Owner confirmed receipt of application acknowledgement'),
+          ...(answers.length?{submission_details:details}:{})});
       }else{
         const url=safeUrl(value('source_url'));
         if(!url || new URL(url).username || new URL(url).password)throw new Error('Enter the public posting URL.');
@@ -42,15 +44,16 @@ export default function JobForm({job,receipt,close,save}:Props){
     }catch(e){setError(e instanceof Error?e.message:'Could not save.');}
     finally{setBusy(false);}
   }
-  return <Dialog title={receipt?'Record a submission':job?'Edit opportunity':'Add opportunity'} onClose={close}>
+  return <Dialog title={receipt?'Mark as applied':job?'Edit opportunity':'Add opportunity'} onClose={close}>
     <form onSubmit={submit}>
       {receipt?<><p>{job?.company} · {job?.position}</p>
-        <p>Use an employer or portal receipt. Saving this entry only updates the tracker.</p>
-        <label>Submitted on<input name="date" type="date" required max={day(new Date())} defaultValue={day(new Date())}/></label>
-        <label>Confirmation reference<input required name="confirmation" placeholder="Receipt ID or confirmation link"/></label>
+        <p>Confirm that the employer or portal acknowledged your application. This only updates your tracker.</p>
+        <label>Applied at<input name="date" type="date" required max={day(new Date())} defaultValue={day(new Date())}/></label>
+        <details><summary>Receipt and form answers (optional)</summary>
+        <label>Confirmation reference<input name="confirmation" placeholder="Receipt ID or confirmation link"/></label>
         <h3>Form answers</h3><p>Omit sensitive details, contact information and credentials.</p>
         {fields.map(id=><div key={id} className="inline"><input required aria-label="Field label" name={'q'+id} placeholder="Field label"/><input required aria-label="Answer" name={'a'+id} placeholder="Answer"/><button type="button" aria-label="Remove field" onClick={()=>setFields(fields.filter(n=>n!==id))}><X size={16}/></button></div>)}
-        <button type="button" onClick={()=>setFields([...fields,(fields.at(-1)??0)+1])}><Plus size={15}/>Add field</button>
+        <button type="button" onClick={()=>setFields([...fields,(fields.at(-1)??0)+1])}><Plus size={15}/>Add field</button></details>
       </>:<>
         <label>Importance<select required value={rating<0?'':rating} onChange={e=>setRating(e.target.value===''?-1:Number(e.target.value))}>
           <option value="">Choose 0–5 stars</option>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n} / 5 {n===5?'· Manual only':''}</option>)}
@@ -61,7 +64,7 @@ export default function JobForm({job,receipt,close,save}:Props){
           <label>Deadline (optional)<input name="deadline" type="date" defaultValue={job?.deadline??''}/></label>
         </div></>}
       {error&&<p role="alert">{error}</p>}
-      <footer><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':receipt?'Save submission':'Save opportunity'}</button></footer>
+      <footer><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':receipt?'Confirm applied':'Save opportunity'}</button></footer>
     </form>
   </Dialog>;
 }

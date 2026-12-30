@@ -16,10 +16,10 @@ export type Portal = {
   reason: string;
 };
 export type Board = { jobs: Job[]; actions: Action[]; portals: Portal[] };
-export type Lane = 'Gather' | 'Apply' | 'Followed up';
+export type Lane = 'Jobs' | 'Followed up';
 export type Entry = { job: Job; messages: Action[]; flags: Action[] };
 export type SortKey = 'company' | 'position' | 'importance' | 'date' | 'created_at' | 'portal';
-export const lanes: Lane[] = ['Gather', 'Apply', 'Followed up'];
+export const lanes: Lane[] = ['Jobs', 'Followed up'];
 export const zone = 'America/Sao_Paulo';
 const dateFormat = new Intl.DateTimeFormat('en-CA', {timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
 export const day = (date: Date) => dateFormat.format(date);
@@ -31,7 +31,7 @@ export function progress(jobs: Job[], now = new Date()) {
   const start = day(first).slice(0,7);
   let month = 0, six = 0;
   for (const job of jobs) {
-    if (!job.submission_verified || !job.submitted_at) continue;
+    if (job.source_key.startsWith("synthetic:") || !job.submission_verified || !job.submitted_at) continue;
     const at = new Date(job.submitted_at);
     if (!Number.isFinite(+at) || at > now) continue;
     const key = day(at).slice(0,7);
@@ -52,12 +52,8 @@ export function portalHealth(portals:Portal[],failed:boolean,now=Date.now()){
   return {issues, warning:failed||issues.length>0};
 }
 
-export function canShowSamples(board:Board,loaded:boolean){
-  return loaded && !board.jobs.length && !board.actions.length;
-}
-
 export function entries(board: Board, archive: boolean, query: string, stars: string) {
-  const rows: Record<Lane, Entry[]> = {Gather:[],Apply:[],'Followed up':[]};
+  const rows: Record<Lane, Entry[]> = {Jobs:[],'Followed up':[]};
   const tasks = new Map<string, Action[]>();
   for (const t of board.actions) {
     if (!t.application_id || t.notes.startsWith('[dismissed]')) continue;
@@ -74,19 +70,28 @@ export function entries(board: Board, archive: boolean, query: string, stars: st
       .sort((a,b)=>Date.parse(b.positive_at!)-Date.parse(a.positive_at!));
     const row = {job,messages,flags:linked.filter(t=>t.status!=='completed')};
     if (messages.length) rows['Followed up'].push(row);
-    if (job.submission_verified) rows.Apply.push(row);
-    else if (!messages.length) rows.Gather.push(row);
+    rows.Jobs.push(row);
   }
   return rows;
 }
 
 export function dateFor(row: Entry, lane: Lane) {
-  return lane==='Gather' ? row.job.deadline : lane==='Apply' ? row.job.submitted_at : row.messages[0]?.positive_at;
+  return lane==='Jobs' ? row.job.submitted_at : row.messages[0]?.positive_at;
 }
 
-export function ordered(rows: Entry[], lane: Lane, key: SortKey, ascending: boolean) {
+export function ordered(rows: Entry[], lane: Lane, key: SortKey|null, ascending: boolean) {
+  const defaultJobs=lane==='Jobs' && !key;
+  key??=lane==='Jobs'?'created_at':'date';
   const get = (row: Entry) => key==='date' ? dateFor(row,lane) : row.job[key];
   return [...rows].sort((a,b)=>{
+    if(lane==='Jobs'){
+      const applied=Number(a.job.submission_verified)-Number(b.job.submission_verified);
+      if(applied)return applied;
+      if(defaultJobs&&a.job.submission_verified){
+        const timestamp=(job:Job)=>job.submitted_at?Date.parse(job.submitted_at):0;
+        return timestamp(a.job)-timestamp(b.job);
+      }
+    }
     const x=get(a), y=get(b);
     if (x==null || y==null) return Number(x==null)-Number(y==null);
     const diff=typeof x==='number' && typeof y==='number' ? x-y : key==='date'||key==='created_at' ? Date.parse(String(x))-Date.parse(String(y)) : String(x).localeCompare(String(y));

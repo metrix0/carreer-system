@@ -6,13 +6,14 @@ Select only the task requested by the user or explicitly named in a scheduled ta
 
 ## 1. Build and enhance
 
-- Work in the existing Next.js static export with Supabase. Use synthetic data in tests, previews and screenshots. Development alone never authorizes recruiting activity. Preserve owner-only access and records. Never commit personal values, contact details, credentials, mail, database dumps or review copies.
-- The user authorizes coding agents to commit and **push directly to main** after checks. Fetch first, integrate compatible concurrent changes, stage only your own work, never force push, and verify the resulting deployment. Coordinate schema changes with agents working on /cv or the customization API. Never reset someone else's work.
-- Use Node 20.9+, npm ci, npm run typecheck, npm test and npm run build. Check visible changes in the browser. Pin dependencies and keep the lockfile. Use additive, reviewed migrations and update the fresh schema. Check grants, RLS and owner verification. Privileged helpers stay private. Public functions use invoker security. Keep secrets out of the static export.
-- Maintain three sortable, expandable tables. Gather holds opportunities, Apply records verified submissions and their fields, Followed up groups positive Gmail threads by job. The same job can have a submission and positive replies. Count dated verified submissions once, including archived jobs, in America/Sao_Paulo. Goals are 200 per month and 1,200 over six months.
-- Knowledge and any future CV must share the same candidate facts. Only explicitly CV-appropriate fields may enter a CV. Do not replicate the profile. Generate CV is intentionally disabled until the owner requests wiring. Do not invoke a customization service.
+- Follow the current request and existing project conventions. Keep changes focused and preserve unrelated work.
+- Protect private data and access controls. Use synthetic data for testing. Development alone does not authorize recruiting activity.
+- Check affected behavior, run relevant tests and builds, and verify visible changes in the browser.
+- Coding agents may commit and push directly to `main` after checks. Fetch first, integrate concurrent changes safely, stage only your work and verify deployment. Never force-push or discard another contributor's changes.
 
 ## 2. GATHER
+
+Create the canonical applications row once. Its created_at records Gathered at. Preserve this timestamp on later passes. A vacancy's publication date and deadline are separate facts.
 
 1. Read the live prerequisites at the start of each run. Use Candidate Knowledge's eligibility, compensation minimum and target, availability, contracts, education, skills, language and any saved search criteria. Respect the latest owner instructions. Do not hardcode preferences or copy them into schedules. Verify unclear conditions. Apply the saved rule for undisclosed pay. Exclude confirmed mismatches and document the reason. Keep uncertain eligibility out of Apply pending verification.
 2. Use the discovery claim. Search PT/EN sources including LinkedIn, Gupy, Indeed, Eureca, remote boards, university programs and employer sites. Use existing sessions. Verify that the posting is open, reconcile URLs, aliases, requisitions, receipts and existing records. Revisit unrated historical opportunities, preserving submitted history. Do not fill forms, submit applications or send messages.
@@ -20,6 +21,8 @@ Select only the task requested by the user or explicitly named in a scheduled ta
 4. Record a canonical source_key, company, position, source_url, portal, remote policy and location, contract_type, salary and units, deadline if published, requirements, eligibility evidence, importance and importance_reason. Use explicit unknowns for undisclosed conditions. Save the dated source, requisition, job language and relevant description in source_data. Keep responsible='Agent' only for agent work. Create a concrete blocker task for unresolved conditions. A 5 automatically appears under Flags, so avoid duplicate tasks. Verify writes and report counts, skipped duplicates, missing data and manual links.
 
 ## 3. APPLY
+
+Update the same applications row after verifying the receipt. Persist submission_verified, confirmation, submitted_at (Applied at, using the actual submission time when known), stage and the recorded answers together. Never change created_at or insert a second job. A verified application moves below open opportunities automatically. The owner can manually record a confirmed submission in the dashboard. Never reapply to those jobs.
 
 1. Only a current Apply instruction or a scheduled task explicitly authorizing Apply permits submission within its limits. Check the live prerequisites again. Start with active unsubmitted jobs. **Skip every 5-star opening.** No portal form access, CV action, filling or submission for these jobs. Keep the manual flag and include them in the final chat reply. Leave unrated or incomplete jobs for Gather. Check existing receipts, blockers and deadlines. Never let the volume target override eligibility.
 2. Use `select * from private.apply_queue order by importance desc, deadline nulls last` for candidates. Claim each job and verify it is still in this view before opening a form, filling it and immediately before recording the attempt. Recheck the underlying rating, eligibility, ownership, claim and submission state immediately before submitting. The attempt marker itself removes the row from the view. Stop on any conflicting change. A portal failure stops the run immediately under the shared alert rules below.
@@ -38,6 +41,8 @@ Respect dismissals. Reopen completed email tasks only for new actionable inbound
 - Report new positives and unresolved matches with thread links, importance and deadlines. Follow-through stays manual.
 
 ## Recruiting access and persistence
+
+Exclude all synthetic rows from Gather, Apply, Followed up, duplicate checks, eligibility decisions, alerts, CV generation and real metrics. Ignore applications with source_key starting with `synthetic:` or source_data.synthetic set to true, their linked tasks and events, and threads starting with `synthetic_`. Never visit example URLs, reassign synthetic records to Agent or treat their content as candidate evidence.
 
 For recruiting tasks, inspect the live schema in the CARREER SYSTEM Supabase connection (project `obwktteidluebaksfhju`). Read all relevant pages of applications, tasks and stage_events. Use the current tracker, portal and Gmail evidence. Imports and old chats are historical only. For the required sections of Candidate Knowledge use the approved private connection, selecting just the needed JSON paths, for example
 
