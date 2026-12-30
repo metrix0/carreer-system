@@ -1,8 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {BookOpen,FileText,Flag,LogOut,Plus,Radar,RefreshCw,Search,Wifi} from 'lucide-react';
+import {BookOpen,Eye,EyeOff,FileText,Flag,LogOut,Plus,Radar,RefreshCw,Wifi,WifiOff} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
-import {entries,lanes,progress,sessionState,type Board,type Job,type Action} from '@/lib/board';
+import {canShowSamples,entries,lanes,portalHealth,sessionState,type Board,type Job,type Action} from '@/lib/board';
 import {dateLabel,safeUrl,sortTasks} from '@/lib/model';
 import {completeAction,loadBoard,saveJob} from '@/lib/tracker';
 import {preview} from '@/lib/preview';
@@ -10,6 +10,7 @@ import Dialog from './dialog';
 import Knowledge from './knowledge';
 import JobForm from './job-form';
 import LaneTable from './lane';
+import Filters from './filters';
 
 function Brand(){return <div className="brand"><Radar size={25}/>Career Radar</div>;}
 
@@ -26,7 +27,10 @@ export default function Dashboard(){
 }
 
 function Workspace({demo,exit}:{demo:boolean;exit:()=>void}){
-  const [board,setBoard]=useState<Board>(()=>demo?preview():{jobs:[],actions:[],portals:[]});
+  const [sample]=useState(preview);
+  const [board,setBoard]=useState<Board>(()=>demo?sample:{jobs:[],actions:[],portals:[]});
+  const [hidden,setHidden]=useState(false);
+  const [sync,setSync]=useState<'initial'|'ok'|'failed'>(demo?'ok':'initial');
   const [error,setError]=useState(''),[loading,setLoading]=useState(!demo);
   const [query,setQuery]=useState(''),[stars,setStars]=useState(''),[archive,setArchive]=useState(false);
   const [panel,setPanel]=useState<'knowledge'|'flags'|'sessions'|null>(null);
@@ -38,8 +42,8 @@ function Workspace({demo,exit}:{demo:boolean;exit:()=>void}){
     setLoading(true);
     try{
       const next=await loadBoard();
-      if(token===generation.current){setBoard(next);setError('');}
-    }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Could not load the dashboard.');}
+      if(token===generation.current){setBoard(next);setError('');setSync('ok');}
+    }catch(e){if(token===generation.current){setSync('failed');setError(e instanceof Error?e.message:'Could not load the dashboard.');}}
     finally{if(token===generation.current)setLoading(false);}
   },[demo]);
   useEffect(()=>{
@@ -70,12 +74,14 @@ function Workspace({demo,exit}:{demo:boolean;exit:()=>void}){
     }catch(e){setError(e instanceof Error?e.message:'Could not complete action.');setPanel(null);}
   }
 
-  const rows=entries(board,archive,query,stars);
-  const counts=progress(board.jobs);
-  const manual=board.jobs.filter(j=>j.importance===5&&!j.submission_verified&&j.outcome==='active');
-  const flags=sortTasks(board.actions.filter(t=>t.status!=='completed'&&!t.notes.startsWith('[dismissed]')));
+  const canPreview=!demo&&canShowSamples(board,sync==='ok');
+  const samples=canPreview&&!hidden;
+  const shown=samples?sample:board;
+  const rows=entries(shown,archive,query,stars);
+  const manual=shown.jobs.filter(j=>j.importance===5&&!j.submission_verified&&j.outcome==='active');
+  const flags=sortTasks(shown.actions.filter(t=>t.status!=='completed'&&!t.notes.startsWith('[dismissed]')));
   const portals=board.portals;
-  const issues=portals.filter(p=>['login','offline','blocked'].includes(p.state));
+  const {issues,warning}=portalHealth(portals,sync==='failed');
   const close=()=>setPanel(null);
   return <>
     <header><Brand/>{demo&&<span className="tag">Preview · Sample data</span>}
@@ -88,44 +94,46 @@ function Workspace({demo,exit}:{demo:boolean;exit:()=>void}){
       </div>
     </header>
     <main className="workspace">
-      <div className="overview">
-        <div><h1>Applications</h1><div className="progress"><strong>{counts.month} / 200</strong> this month <progress max={200} value={counts.month}/><span title="This calendar month and the previous five">{counts.six} / 1,200 in six months</span></div></div>
-        <button className="sessions" onClick={()=>setPanel('sessions')}>
-          <Wifi size={15}/>Portals
-          {!portals.length?' · Unchecked':portals.slice(0,4).map(p=><span key={p.portal} title={sessionState(p)}><i className={sessionState(p)}/>{p.portal}</span>)}
-          {portals.length>4&&' +'+(portals.length-4)}
-          {!!issues.length&&<strong>{issues.length} {issues.length===1?'needs':'need'} attention</strong>}
-        </button>
-      </div>
       <div className="bar">
         <div className="tools">
-          <label className="search"><Search size={16}/><input type="search" aria-label="Search jobs" placeholder="Search jobs…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-          <select aria-label="Importance filter" value={stars} onChange={e=>setStars(e.target.value)}><option value="">All ratings</option>{[5,4,3,2,1,0].map(n=><option key={n} value={n}>{n} stars{n===5?' · Manual':''}</option>)}<option value="null">Unrated</option></select>
-          <select aria-label="Job status" value={archive?'archive':'active'} onChange={e=>setArchive(e.target.value==='archive')}><option value="active">Active</option><option value="archive">Archive</option></select>
+          <button className={'sessions'+(warning?' warning':'')} onClick={()=>setPanel('sessions')} aria-live="polite">
+            {warning?<WifiOff size={16}/>:<Wifi size={16}/>}Portals
+            {sync==='failed'?<strong>Check failed</strong>:!portals.length?(loading?' · Checking':' · Unchecked'):<>
+              {[...issues,...portals.filter(p=>!issues.includes(p))].slice(0,4).map(p=><span key={p.portal} title={sessionState(p)}><i className={sessionState(p)}/>{p.portal}</span>)}
+              {portals.length>4&&' +'+(portals.length-4)}
+              {!!issues.length&&<strong>{issues.length} {issues.length===1?'needs':'need'} attention</strong>}
+            </>}
+          </button>
+          {canPreview&&<button className="sample-toggle" aria-pressed={samples} onClick={()=>{setHidden(!hidden);setQuery('');setStars('');setArchive(false);}}>
+            {samples?<><EyeOff size={14}/>Hide sample data</>:<><Eye size={14}/>Show sample data</>}
+          </button>}
         </div>
         <div className="tools">
           {!demo&&<button aria-label="Refresh" disabled={loading} onClick={refresh}><RefreshCw size={15}/></button>}
+          <Filters {...{query,stars,archive,setQuery,setStars,setArchive}}/>
           <button onClick={()=>setPanel('flags')}><Flag size={15}/>Flags {manual.length+flags.length}</button>
           <button className="primary" onClick={()=>setForm({job:null,receipt:false})}><Plus size={16}/>Add job</button>
         </div>
       </div>
       {error&&<p role="alert">{error}</p>}
-      {loading&&!board.jobs.length?<p role="status">Loading jobs…</p>:<div className="board">{lanes.map(lane=>
-        <LaneTable key={lane} lane={lane} demo={demo} rows={rows[lane]} edit={(job,receipt)=>setForm({job,receipt})} archive={archiveJob}/>
+      {sync==='initial'?<p role="status">Loading jobs…</p>:<div className="board">{lanes.map(lane=>
+        <LaneTable key={lane+samples} lane={lane} demo={demo} samples={samples} rows={rows[lane]} edit={(job,receipt)=>setForm({job,receipt})} archive={archiveJob}/>
       )}</div>}
     </main>
     {panel==='knowledge'&&<Knowledge demo={demo} onClose={close}/>}
     {panel==='sessions'&&<Dialog title="Portal sessions" onClose={close}>
+      {sync==='failed'&&<p role="alert">Portal checks could not be refreshed. Previous results may be outdated.</p>}
       <p>Agents record session checks during Gather and Apply. Active checks expire after one hour.</p>
       {!portals.length&&<p>No sessions checked yet.</p>}
       {portals.map(p=><div key={p.portal} className="item"><span><a href={safeUrl(p.url)} target="_blank" rel="noreferrer">{p.portal} ↗</a><small>{new Date(p.checked_at).toLocaleString()} · {p.reason}</small></span><span><i className={sessionState(p)}/>{sessionState(p)}</span></div>)}
     </Dialog>}
     {panel==='flags'&&<Dialog title="Flags" onClose={close}>
+      {samples&&<p>Sample flags only. These jobs are outside the live queue.</p>}
       <h3>Manual applications · {manual.length}</h3>
       {manual.map(j=><div key={j.id} className="item"><span>{j.company} · {j.position}<small>{dateLabel(j.deadline)}</small></span><button onClick={()=>{setQuery(j.company);setStars('5');setArchive(false);close();}}>View job</button></div>)}
       <h3>Open actions · {flags.length}</h3>
-      {flags.map(t=><div key={t.id} className="item"><span>{board.jobs.find(j=>j.id===t.application_id)?.company} · {t.title}<small>{t.responsible} · {dateLabel(t.deadline)} {t.notes}</small>{safeUrl(t.url)&&<a href={safeUrl(t.url)} target="_blank" rel="noreferrer">Open ↗</a>}</span>
-        <button onClick={()=>finish(t)}>Done</button></div>)}
+      {flags.map(t=><div key={t.id} className="item"><span>{shown.jobs.find(j=>j.id===t.application_id)?.company} · {t.title}<small>{t.responsible} · {dateLabel(t.deadline)} {t.notes}</small>{!demo&&!samples&&safeUrl(t.url)&&<a href={safeUrl(t.url)} target="_blank" rel="noreferrer">Open ↗</a>}</span>
+        {!samples&&<button onClick={()=>finish(t)}>Done</button>}</div>)}
     </Dialog>}
     {form&&<JobForm {...form} close={()=>setForm(null)} save={changes=>save(form.job,changes)}/>}
   </>;

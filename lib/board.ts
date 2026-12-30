@@ -18,7 +18,7 @@ export type Portal = {
 export type Board = { jobs: Job[]; actions: Action[]; portals: Portal[] };
 export type Lane = 'Gather' | 'Apply' | 'Followed up';
 export type Entry = { job: Job; messages: Action[]; flags: Action[] };
-export type SortKey = 'company' | 'position' | 'importance' | 'date';
+export type SortKey = 'company' | 'position' | 'importance' | 'date' | 'created_at' | 'portal';
 export const lanes: Lane[] = ['Gather', 'Apply', 'Followed up'];
 export const zone = 'America/Sao_Paulo';
 const dateFormat = new Intl.DateTimeFormat('en-CA', {timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
@@ -45,6 +45,15 @@ export function sessionState(p: Portal, now=Date.now()){
   if (p.state !== 'active') return p.state;
   const age = now-Date.parse(p.checked_at);
   return age >= 0 && age < 3600000 ? 'active' : 'stale';
+}
+
+export function portalHealth(portals:Portal[],failed:boolean,now=Date.now()){
+  const issues=portals.filter(p=>sessionState(p,now)!=='active');
+  return {issues, warning:failed||issues.length>0};
+}
+
+export function canShowSamples(board:Board,loaded:boolean){
+  return loaded && !board.jobs.length && !board.actions.length;
 }
 
 export function entries(board: Board, archive: boolean, query: string, stars: string) {
@@ -80,7 +89,7 @@ export function ordered(rows: Entry[], lane: Lane, key: SortKey, ascending: bool
   return [...rows].sort((a,b)=>{
     const x=get(a), y=get(b);
     if (x==null || y==null) return Number(x==null)-Number(y==null);
-    const diff=typeof x==='number' && typeof y==='number' ? x-y : key==='date' ? Date.parse(String(x))-Date.parse(String(y)) : String(x).localeCompare(String(y));
+    const diff=typeof x==='number' && typeof y==='number' ? x-y : key==='date'||key==='created_at' ? Date.parse(String(x))-Date.parse(String(y)) : String(x).localeCompare(String(y));
     return diff*(ascending?1:-1) || a.job.company.localeCompare(b.job.company);
   });
 }

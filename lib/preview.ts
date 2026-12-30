@@ -13,10 +13,18 @@ export function preview():Board {
     ['Mercury','Full Stack Engineer',4,0],['Supabase','Developer Advocate',4,-1],
     ['Arcade','Frontend Developer',3,-2],['Railway','Backend Engineer',3,-3],
     ['Pitch','Product Engineer',2,-4],['Framer','Frontend Engineer',4,-5],
-    ['Raycast','Software Engineer',3,-6],['Coda','Graduate Developer',1,-7]
+    ['Raycast','Software Engineer',3,-6],['Coda','Graduate Developer',1,-7],
+    ['Sentry','API Developer',4,8],['Brex','Data Engineer',3,6],
+    ['Webflow','UI Engineer',5,12],['Zapier','Automation Engineer',4,10],
+    ['Clerk','Developer Advocate',2,3],['Arc','App Developer',4,9],
+    ['Vimeo','Web Developer',2,-8],['Asana','Mobile Developer',3,-9],
+    ['Twilio','API Engineer',4,-10],['GitLab','DevOps Engineer',4,-11],
+    ['Intercom','AI Engineer',5,-12],['Render','Cloud Engineer',2,-13],
+    ['PostHog','Product Engineer',4,-14],['Fly.io','Platform Engineer',3,-15]
   ];
   const jobs=sample.map(([company,position,importance,offset],i):Job=>({
     ...base,id:String(i),source_key:String(i),company,position,importance,
+    created_at:when(offset>0?-(i%8):offset-2),
     stage:offset>0?'discovered':i===9?'interview':'subscribed',submission_verified:offset<=0,
     submitted_at:offset<=0?when(offset):null,deadline:offset>0?day(new Date(when(offset))):null,
     confirmation:offset<=0?'Confirmed by employer':'',submission_details:offset<=0?base.submission_details:null,
@@ -27,5 +35,11 @@ export function preview():Board {
     outcome:i===15?'closed':'active',notes:'',next_action:''
   }));
   return {jobs,portals:portals.map((portal,i)=>({portal,state:i===2?'login':'active',url:'https://example.com',reason:i===2?'Sign in again':'',checked_at:new Date(now-300000).toISOString()})),
-    actions:[9,11,13].map((id,i)=>({id:'t'+i,application_id:String(id),title:['Interview invitation','Technical screening','Recruiter call'][i],status:'pending',last_stage:jobs[id].stage,responsible:'Candidate',deadline:null,url:'https://mail.google.com/mail/u/0/#all/demo'+i,notes:'',created_at:when(-i),completed_at:null,gmail_thread_id:'demo'+i,positive_at:when(-i)}))};
+    actions:[9,11,13,14,22,23,24,25,26,27,28,29].map((id,i)=>({
+      id:'t'+i,application_id:String(id),
+      title:['Interview invitation','Technical screening','Recruiter call','Next round'][i%4],
+      status:'pending',last_stage:jobs[id].stage,responsible:'Candidate',deadline:null,
+      url:'https://mail.google.com/mail/u/0/#all/demo'+i,notes:'',created_at:when(-i),
+      completed_at:null,gmail_thread_id:'demo'+i,positive_at:when(-i)
+    }))};
 }
