@@ -1,0 +1,44 @@
+# Recruiting tracker
+
+Follow [AGENTS.md](../AGENTS.md) for permissions and alerts. Use the private Career Radar Supabase connection and [schema](../supabase/schema.sql). Read all relevant pages. Exclude jobs with `synthetic:` source keys or `source_data.synthetic=true`, their linked records and `synthetic_` threads.
+
+## Claims and portal sessions
+
+Generate one run UUID. Use the same resource and UUID for `acquire`, `renew` and `release`.
+
+```sql
+select private.recruiting_claim('application:<job_uuid>', '<run_uuid>'::uuid, 'acquire');
+```
+
+| Resource | When to claim |
+| --- | --- |
+| `discovery` | Before a broad search |
+| `application:<job_uuid>` | Before portal work or a job update |
+| `email:<gmail_thread_id>` | Before a thread update, after claiming the matched job |
+
+Read-only mail checks need no claim. Skip busy resources. Renew before actions and writes, after long calls and at least once a minute. Claims expire after 15 minutes. Stop on errors or lost claims. Release in reverse order on every exit, including handoff.
+
+For headless Edge via RDC, follow `%USERPROFILE%\AI-Apps\READMEAI.md`. Lock the shared browser before opening `%LOCALAPPDATA%\AI-Browser\UserData`. Leave visible sessions untouched. Close only your headless context before releasing the lock. See the [Windows launcher installer](../scripts/shared-browser/install.ps1).
+
+Upsert `portal_sessions` by portal with a clean HTTPS URL, `checked_at=now()`, safe reason and state. Use `active` for verified account access, `login` for missing or wrong sessions, `offline` for outages and `blocked` for other failures. Active checks expire after one hour. Alert even if saving fails.
+
+## Knowledge
+
+Read only needed paths from Vault’s `career_radar_candidate_answers`. Gather uses `gather_prerequisites`, `search_criteria`, `eligibility` including undisclosed pay, `availability`, `compensation.minimum_brl_monthly`, `compensation.desired_brl_monthly`, education, skills and languages. Apply uses `application_writing`. Access separate identity fields only when required for an authorized form.
+
+For confirmed reusable answers, lock with `vault.update_secret(id)`, reread, merge the change with scope and date, then save with `vault.update_secret` in the same transaction. Keep employer-specific evidence on the job.
+
+## Jobs
+
+Reuse `applications.source_key`. Preserve `created_at`, aliases and existing `source_data`. Check `updated_at` before writes and refresh on conflicts. Triggers maintain `stage_events`. Avoid no-op updates. After 60 days without job or task activity, `dashboard_jobs.in_trash` hides verified applications and jobs with positive replies. Link new replies to the original job.
+
+- **Gather** — Store `company`, `position`, `source_url`, `portal`, `remote` including location, `contract_type`, `salary` with units, published `deadline`, `requirements`, `eligibility`, `importance` and `importance_reason`. Mark undisclosed terms explicitly. Keep dated evidence, requisition, language and description in `source_data`.
+- **Five-star handoff** — For an accessible draft set `next_action` and `source_data.review_ready_at`. Leave stage and attempt fields unchanged. Clear the handoff only on a new owner request after ruling out submission.
+- **Authorized 0–4 star attempt** — Set `source_data.submission_in_progress` with time and channel. This removes the job from the queue. Keep a receipt-check task for uncertain outcomes. Clear the marker only on verified success or confirmed failure.
+- **Verified submission** — Save `submission_verified=true`, receipt evidence in `confirmation`, `submitted_at` if known, stage, channel, CV version and answers atomically. In `source_data.submission_details`, store arrays of `{question, answer}` under `custom_answers` for employer questions and `other_answers` for routine fields, selections and attachment filenames. Omit skipped fields, identity and contact data, health, demographics, pay history and credentials.
+
+## Tasks and Gmail
+
+Assign personal actions to `Candidate` and research or recovery to `Agent`. Keep uncertain jobs out of both queues until verified. Use `next_action` for waiting. Preserve `[dismissed]` notes. Set `status='completed'` and `completed_at` together only after verified resolution.
+
+Upsert by actual `gmail_thread_id` with a verified `#all/<threadId>` URL, short safe title, `responsible='Candidate'` and verified deadlines. Set `application_id`, `last_stage` and latest positive inbound `positive_at` for matched positives. Leave all three null for uncertain matches. New actions are pending. Reopen completed tasks only for newer actionable mail and clear `completed_at` atomically. Never infer submission or interview dates from a positive reply.
