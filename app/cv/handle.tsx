@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { GripVertical } from 'lucide-react';
+import { usePortuguese } from './language';
 import s from './cv.module.css';
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 // Keep the real input in place until drop so dragging doesn't interrupt editing.
 // Only the handle captures the pointer. The rest of each row scrolls normally.
 export function Handle({label, index, size, group = 0, move}: Props) {
+  const pt = usePortuguese();
   const cancel = useRef<(() => void) | null>(null);
   useEffect(() => () => cancel.current?.(), []);
 
@@ -94,8 +96,8 @@ export function Handle({label, index, size, group = 0, move}: Props) {
     window.addEventListener('keydown', escape);
   }
 
-  return <button type="button" className={s.handle} title="Drag to reorder or use arrow keys"
-    aria-label={`Move ${label}, ${index+1} of ${size}`} onPointerDown={start}
+  return <button type="button" className={s.handle} title={pt ? 'Arraste para reordenar ou use as setas' : 'Drag to reorder or use arrow keys'}
+    aria-label={pt ? `Mover ${label}, ${index+1} de ${size}` : `Move ${label}, ${index+1} of ${size}`} onPointerDown={start}
     onKeyDown={event => {
       const delta = ['ArrowUp','ArrowLeft'].includes(event.key) ? -1 :
         ['ArrowDown','ArrowRight'].includes(event.key) ? 1 : 0;

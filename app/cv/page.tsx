@@ -9,8 +9,8 @@ export default function CvPage() {
   return (
     <div className={styles.page}>
       <nav aria-label="Breadcrumb" className={styles.nav}>
-        <a href="/"><Radar size={20}/>Career Radar</a>
-        <ChevronRight size={14}/> CV
+        <a href="/" aria-label="Career Radar"><Radar size={20}/>Career Radar</a>
+        <ChevronRight size={14}/> <span>CV</span>
       </nav>
       <main className={styles.main}>
         <Suspense fallback={<p role="status">Opening editor…</p>}>

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applicationContext, parseProfile } from '../app/cv/profile';
 import { draftFrom, webLink } from '../app/cv/draft';
+import { renderSummary } from '../app/cv/markdown';
 import { moveSkill, reorder } from '../app/cv/order';
 
 test('reordering preserves the source and moves the whole entry', () => {
@@ -33,7 +34,8 @@ test('editor maps only CV fields, keeps skill groups and isolates draft edits', 
     source_documents: { text: 'PRIVATE' }, declarations: 'PRIVATE',
   };
   const draft = draftFrom(raw);
-  assert.equal(draft.emphasis, 'Fluent in English.');
+  assert.equal(draft.summary, raw.summary);
+  assert.equal(draftFrom(raw, 'pt').summary, raw.summary);
   assert.equal(draft.grade, 'Average: 8.1/10');
   assert.deepEqual(draft.groups[0].items, ['React', 'CSS']);
   assert.equal(draft.projects[0].details, 'One\nTwo');
@@ -42,6 +44,32 @@ test('editor maps only CV fields, keeps skill groups and isolates draft edits', 
   draft.groups[0].items.push('Vue');
   assert.equal(raw.groups.frontend.includes('Vue'), false);
   assert.equal(draftFrom(base).languages, '');
+});
+
+test('language drafts keep matching content and independent editable fields', () => {
+  const raw = {
+    ...base, summary:'English', headline:'Engineer', groups:{frontend:['CSS']},
+    experience:[{role:'Estágio'}], pt:{summary:'Resumo. Inglês fluente.', headline:'Engenharia'},
+    en:{experience:[{role:'Intern', notes:'PRIVATE'}], projects:[{name:'Demo',salary:'PRIVATE'}]},
+  };
+  const en = draftFrom(raw), pt = draftFrom(raw, 'pt');
+  assert.equal(en.summary, 'English');
+  assert.equal(pt.summary, 'Resumo. Inglês fluente.');
+  assert.equal(pt.headline, 'Engenharia');
+  assert.equal(en.experience[0].role, 'Intern');
+  assert.equal(pt.experience[0].role, 'Estágio');
+  assert.doesNotMatch(JSON.stringify(en), /PRIVATE/);
+  en.groups[0].items.push('Vue');
+  assert.deepEqual(pt.groups[0].items, ['CSS']);
+});
+
+test('summary supports Markdown without active HTML, embeds or unsafe links', () => {
+  const html = renderSummary('**Bold** *italic*\n[Website](https://example.org)\n\n- one\n- two');
+  assert.match(html, /<strong>Bold<\/strong> <em>italic<\/em><br>/);
+  assert.match(html, /<a href="https:\/\/example.org"/);
+  assert.match(html, /<li>two<\/li>/);
+  const attack = renderSummary('<svg onload="alert(1)"> ![photo](https://example.org/img) [bad](javascript:alert) [local](/admin)');
+  assert.doesNotMatch(attack, /<svg|<img|href="(?:javascript:|\/admin)/);
 });
 
 test('draft web links reject credentials and executable protocols', () => {

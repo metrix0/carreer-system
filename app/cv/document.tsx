@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Github, Globe2, Linkedin, Mail, Phone } from 'lucide-react';
 import { webLink, type Draft } from './draft';
+import { renderSummary } from './markdown';
 import s from './cv.module.css';
 
 const label = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
@@ -12,11 +13,12 @@ function Link({url, children}: {url: string; children?: React.ReactNode}) {
 }
 
 function Introduction({d}: {d: Draft}) {
+  const pt = d.locale === 'pt';
   const [failed, setFailed] = useState('');
   return <>
     <div className={s.identity}>
       {d.photo && d.photo !== failed && <img src={d.photo} referrerPolicy="no-referrer" alt="" onError={() => setFailed(d.photo)}/>}
-      <div className={s.name}>{d.name}{d.flag && <svg viewBox="0 0 28 20" role="img" aria-label="Brazil">
+      <div className={s.name}>{d.name}{d.flag && <svg viewBox="0 0 28 20" role="img" aria-label={pt ? 'Brasil' : 'Brazil'}>
         <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
         <circle cx="14" cy="10" r="5" fill="#002776"/><path stroke="white" fill="none" d="M9 8Q15 8 18 12"/>
       </svg>}</div>
@@ -29,18 +31,18 @@ function Introduction({d}: {d: Draft}) {
         {d.email && <span><Mail/>{d.email}</span>}
       </div>
     </div>
-    {(d.summary || d.emphasis) && <>
-      <div className={s.band}>Summary</div>
-      <div className={s.summary}>{d.summary} <strong>{d.emphasis}</strong></div>
+    {d.summary.trim() && <>
+      <div className={s.band}>{pt ? 'Resumo' : 'Summary'}</div>
+      <div className={s.summary} dangerouslySetInnerHTML={{__html: renderSummary(d.summary)}}/>
     </>}
     <div className={s.columns}>
       <div>
-        <div className={s.band}>Tech stack</div>
+        <div className={s.band}>{pt ? 'Tecnologias' : 'Tech stack'}</div>
         {d.groups.map(({label, items}, i) => items.some(Boolean) &&
           <div key={i} className={s.skills}>{label && <strong>{label}: </strong>}{items.filter(Boolean).join(', ')}</div>)}
       </div>
       <div>
-        <div className={s.band}>Education</div>
+        <div className={s.band}>{pt ? 'Formação' : 'Education'}</div>
         {d.education.map(({course, institution, period}, i) => <div className={s.study} key={i}>
           {period && <div className={s.period}>{period}</div>}
           <strong>{course}</strong>
@@ -61,7 +63,7 @@ function Bullets({text}: {text: string}) {
 function History({d}: {d: Draft}) {
   const links = [d.portfolio, d.linkedin, d.github].filter(Boolean);
   return <>
-    <div className={s.band}>Experience and projects</div>
+    <div className={s.band}>{d.locale === 'pt' ? 'Experiência e projetos' : 'Experience and projects'}</div>
     {d.experience.map((job, i) => <div key={i} className={s.entry}>
       <div className={s.position}>
         <div><strong>{job.role}</strong>{job.employer && <span>{job.role && '  ·  '}{job.employer}</span>}</div>
@@ -76,7 +78,7 @@ function History({d}: {d: Draft}) {
       {project.stack && <div className={s.stack}>{project.stack}</div>}
     </div>)}
     {!!links.length && d.footer && <div className={s.footer}>{d.footer} {links.map((url, i) =>
-      <Fragment key={i}>{i === 0 ? '' : i === links.length - 1 ? ' or ' : ', '}<Link url={url}/></Fragment>)}</div>}
+      <Fragment key={i}>{i === 0 ? '' : i === links.length - 1 ? (d.locale === 'pt' ? ' ou ' : ' or ') : ', '}<Link url={url}/></Fragment>)}</div>}
   </>;
 }
 
@@ -104,7 +106,7 @@ function Sheets({d, first, scale, history, onCount}: {
   const content = history ? <History d={d}/> : <Introduction d={d}/>;
   return Array.from({length: count}, (_, i) =>
     <div className={s.frame} key={i} data-page={first+i} data-history={!!history} style={{width: 816*scale, height: 1056*scale}}>
-      <article className={s.sheet} aria-label={`Page ${first+i}`} style={{transform: 'scale('+scale+')'}}>
+      <article className={s.sheet} aria-label={`${d.locale === 'pt' ? 'Página' : 'Page'} ${first+i}`} style={{transform: 'scale('+scale+')'}}>
         <div className={s.window}>
           <div className={s.flow} ref={i === 0 ? flow : undefined} style={{transform: 'translateX(-'+i*100+'%)'}}>
             {content}
@@ -125,9 +127,9 @@ export default function Document({draft, zoom}: {draft: Draft; zoom: number}) {
     return () => observer.disconnect();
   }, []);
   const scale = Math.min(1, Math.max(0.25, width/816)) * zoom / 100;
-  return <div className={s.viewer} ref={viewer} aria-label="CV pages" tabIndex={0}>
+  return <div className={s.viewer} ref={viewer} lang={draft.locale} aria-label="CV pages" tabIndex={0}>
     <Sheets d={draft} first={1} scale={scale} onCount={setIntro}/>
     <Sheets d={draft} first={1 + intro} scale={scale} history onCount={setHistory}/>
-    <span className={s.end}>{intro + history} pages · US Letter</span>
+    <span className={s.end}>{intro + history} {draft.locale === 'pt' ? 'páginas' : 'pages'} · US Letter</span>
   </div>;
 }

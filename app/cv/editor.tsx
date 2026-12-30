@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
 import {
-  BriefcaseBusiness, Camera, ChevronDown, CodeXml, FolderOpen, GraduationCap,
+  Bold, Italic, Link2, BriefcaseBusiness, Camera, ChevronDown, CodeXml, FolderOpen, GraduationCap,
   Plus, Trash2, UserRound, X, type LucideIcon,
 } from 'lucide-react';
 import type { Draft } from './draft';
+import { Language, usePortuguese } from './language';
 import { Handle } from './handle';
 import { moveSkill, reorder } from './order';
 import s from './cv.module.css';
@@ -28,28 +29,73 @@ function Field({label, value, change, rows}: {
   </label>;
 }
 
+function Summary({value, change}: {value: string; change: (text: string) => void}) {
+  const pt = usePortuguese();
+  const area = useRef<HTMLTextAreaElement>(null);
+  const formats = [
+    {key:'b', icon:Bold, title:pt ? 'Negrito' : 'Bold', left:'**', right:'**'},
+    {key:'i', icon:Italic, title:pt ? 'Itálico' : 'Italic', left:'*', right:'*'},
+    {key:'k', icon:Link2, title:'Link', left:'[', right:'](https://)'},
+  ];
+  function format({left, right, key}: typeof formats[number]) {
+    const field = area.current!;
+    const start = field.selectionStart, end = field.selectionEnd;
+    const selected = value.slice(start, end);
+    const before = value.slice(0, start), after = value.slice(end);
+    const unwrap = key !== 'k' && before.endsWith(left) && after.startsWith(right);
+    change(unwrap ? before.slice(0, -left.length) + selected + after.slice(right.length)
+      : before + left + selected + right + after);
+    const offset = unwrap ? -left.length : left.length;
+    const urlStart = end + left.length + right.indexOf('https://');
+    field.focus();
+    requestAnimationFrame(() => {
+      if (key === 'k' && selected) field.setSelectionRange(urlStart, urlStart + 'https://'.length);
+      else field.setSelectionRange(start + offset, end + offset);
+    });
+  }
+  return <div className={s.field}>
+    <div className={s.format}>
+      <label htmlFor="cv-summary">{pt ? 'Resumo' : 'Summary'}</label>
+      <span>Markdown</span>
+      {formats.map(f => <button key={f.key} type="button" aria-label={f.title}
+        title={f.title + ' (Ctrl+' + f.key.toUpperCase() + ')'}
+        onMouseDown={e => e.preventDefault()} onClick={() => format(f)}><f.icon size={14}/></button>)}
+    </div>
+    <textarea ref={area} id="cv-summary" rows={4} value={value} onChange={e => change(e.target.value)}
+      onKeyDown={e => {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+        const f = formats.find(f => f.key === e.key.toLowerCase());
+        if (f) { e.preventDefault(); format(f); }
+      }}/>
+  </div>;
+}
+
 function Rows<T>({items, noun, empty, update, children, name}: {
   items: T[]; noun: string; empty: T; update: (items: T[]) => void; name: (item: T) => string;
   children: (item: T, patch: (change: Partial<T>) => void, index: number) => ReactNode;
 }) {
+  const pt = usePortuguese();
+  const itemLabel = pt ? ({category:'categoria', education:'formação', job:'experiência', project:'projeto'}[noun] ?? noun) : noun;
+  const remove = (pt ? 'Remover ' : 'Remove ') + itemLabel;
   const container = useRef<HTMLDivElement>(null);
   return <div data-sort={noun} ref={container} className={s.list}>
     {items.map((item, i) => <div className={s.row} key={i} data-item={noun} data-index={i}>
-      <Handle label={name(item) || noun} index={i} size={items.length} move={to => update(reorder(items,i,to))}/>
+      <Handle label={name(item) || itemLabel} index={i} size={items.length} move={to => update(reorder(items,i,to))}/>
       <div className={s.body}>{children(item, patch => update(items.map((v, j) => i === j ? {...v, ...patch} : v)), i)}</div>
-      <button type="button" className={s.remove} title={`Remove ${noun}`} aria-label={`Remove ${noun} ${i+1}`}
+      <button type="button" className={s.remove} title={remove} aria-label={`${remove} ${i+1}`}
         onClick={() => update(items.filter((_, j) => j !== i))}><Trash2 size={14}/></button>
     </div>)}
     <button className={s.add} onClick={() => {
       update([...items, empty]);
       requestAnimationFrame(() => container.current?.children[items.length]?.querySelector('input')?.focus());
-    }}><Plus size={14}/> Add {noun}</button>
+    }}><Plus size={14}/> {pt ? 'Adicionar' : 'Add'} {itemLabel}</button>
   </div>;
 }
 
 function Skills({groups, index, update}: {
   groups: Draft['groups']; index: number; update: (items: Draft['groups']) => void;
 }) {
+  const pt = usePortuguese();
   const { items, label } = groups[index];
   const input = useRef<HTMLInputElement>(null);
   function patch(values: Partial<Draft['groups'][number]>) {
@@ -62,25 +108,25 @@ function Skills({groups, index, update}: {
     field.value = '';
   }
   return <>
-    <input className={s.category} aria-label="Skill category" placeholder="Category name" value={label}
+    <input className={s.category} aria-label={pt ? 'Categoria de habilidades' : 'Skill category'} placeholder={pt ? 'Nome da categoria' : 'Category name'} value={label}
       onChange={e => patch({ label: e.target.value })}/>
     <div className={s.chips}>
       {items.map((item, i) => <span key={i} data-item="skill" data-index={i} data-group={index}>
-        <Handle label={item || 'skill'} index={i} size={items.length} group={index}
+        <Handle label={item || (pt ? 'habilidade' : 'skill')} index={i} size={items.length} group={index}
           move={(to, group) => update(moveSkill(groups, index, i, group, to))}/>
-        <input value={item} aria-label={`${label} skill ${i+1}`} size={Math.max(item.length, 2)}
+        <input value={item} aria-label={pt ? `${label} habilidade ${i+1}` : `${label} skill ${i+1}`} size={Math.max(item.length, 2)}
           onChange={e => patch({items: items.map((v, j) => i === j ? e.target.value : v)})}/>
-        <button className={s.remove} aria-label={`Remove ${item}`} onClick={() => patch({items: items.filter((_, j) => j !== i)})}><X size={12}/></button>
+        <button className={s.remove} aria-label={pt ? `Remover ${item}` : `Remove ${item}`} onClick={() => patch({items: items.filter((_, j) => j !== i)})}><X size={12}/></button>
       </span>)}
       <span className={s.newSkill} data-item="skill" data-index={items.length} data-group={index} data-end="">
-        <input ref={input} aria-label={`New ${label} skill`} placeholder="Add skill" size={8} onBlur={append}
+        <input ref={input} aria-label={pt ? `Nova habilidade em ${label}` : `New ${label} skill`} placeholder={pt ? 'Adicionar' : 'Add skill'} size={8} onBlur={append}
           onKeyDown={e => {
             if (!e.nativeEvent.isComposing && ['Enter', ','].includes(e.key)) {
               e.preventDefault();
               append();
             }
           }}/>
-        <button aria-label={`Add skill to ${label}`} onMouseDown={e => e.preventDefault()}
+        <button aria-label={pt ? `Adicionar habilidade em ${label}` : `Add skill to ${label}`} onMouseDown={e => e.preventDefault()}
           onClick={() => { append(); input.current?.focus(); }}><Plus size={14}/></button>
       </span>
     </div>
@@ -88,6 +134,7 @@ function Skills({groups, index, update}: {
 }
 
 function Highlights({text, change}: {text: string; change: (text: string) => void}) {
+  const pt = usePortuguese();
   const lines = text.split('\n');
   const list = useRef<HTMLDivElement>(null);
   function insert(i: number) {
@@ -97,25 +144,26 @@ function Highlights({text, change}: {text: string; change: (text: string) => voi
     requestAnimationFrame(() => list.current?.querySelectorAll('textarea')[i]?.focus());
   }
   return <div className={s.highlights} data-sort="highlight" ref={list}>
-    <div>Highlights</div>
+    <div>{pt ? 'Destaques' : 'Highlights'}</div>
     {lines.map((line,i) => <div key={i} data-item="highlight" data-index={i} className={s.line}>
-      <Handle label={`highlight ${i+1}`} index={i} size={lines.length}
+      <Handle label={pt ? `destaque ${i+1}` : `highlight ${i+1}`} index={i} size={lines.length}
         move={to => change(reorder(lines,i,to).join('\n'))}/>
-      <textarea rows={1} aria-label={`Highlight ${i+1}`} placeholder="Add an achievement" value={line}
+      <textarea rows={1} aria-label={pt ? `Destaque ${i+1}` : `Highlight ${i+1}`} placeholder={pt ? 'Adicionar uma conquista' : 'Add an achievement'} value={line}
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault();
             insert(i+1);
           }
         }} onChange={e => change(lines.map((v,j) => i === j ? e.target.value : v).join('\n'))}/>
-      <button className={s.remove} aria-label={`Remove highlight ${i+1}`} disabled={!text}
+      <button className={s.remove} aria-label={pt ? `Remover destaque ${i+1}` : `Remove highlight ${i+1}`} disabled={!text}
         onClick={() => change(lines.filter((_,j) => j !== i).join('\n'))}><X size={14}/></button>
     </div>)}
-    <button className={s.add} onClick={() => insert(lines.length)}><Plus size={13}/> Add highlight</button>
+    <button className={s.add} onClick={() => insert(lines.length)}><Plus size={13}/> {pt ? 'Adicionar destaque' : 'Add highlight'}</button>
   </div>;
 }
 
 function Portrait({draft: d, change}: {draft: Draft; change: (patch: Partial<Draft>) => void}) {
+  const pt = usePortuguese();
   const [error, setError] = useState('');
   const [failed, setFailed] = useState('');
   return <>
@@ -123,22 +171,22 @@ function Portrait({draft: d, change}: {draft: Draft; change: (patch: Partial<Dra
       {d.photo && d.photo !== failed
         ? <img src={d.photo} referrerPolicy="no-referrer" alt="" onError={() => setFailed(d.photo)}/>
         : <UserRound size={24}/>}
-      <label className={s.choose}><Camera size={14}/>{d.photo ? 'Change photo' : 'Add photo'}
+      <label className={s.choose}><Camera size={14}/>{d.photo ? (pt ? 'Trocar foto' : 'Change photo') : (pt ? 'Adicionar foto' : 'Add photo')}
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => {
           const file = e.target.files?.[0];
           e.target.value = '';
           if (!file) return;
           if (file.size > 5_000_000 || !['image/jpeg','image/png','image/webp'].includes(file.type)) {
-            setError('Choose a JPG, PNG or WebP under 5 MB.'); return;
+            setError(pt ? 'Escolha um JPG, PNG ou WebP de até 5 MB.' : 'Choose a JPG, PNG or WebP under 5 MB.'); return;
           }
           const reader = new FileReader();
           reader.onload = () => { setError(''); change({photo: String(reader.result)}); };
-          reader.onerror = () => setError('Cannot read this photo.');
+          reader.onerror = () => setError(pt ? 'Erro ao ler a foto.' : 'Cannot read this photo.');
           reader.readAsDataURL(file);
         }}/>
       </label>
-      {d.photo && <button className={s.remove} aria-label="Remove photo" onClick={() => change({photo: ''})}><Trash2 size={14}/></button>}
-      <label><input type="checkbox" checked={d.flag} onChange={e => change({flag: e.target.checked})}/> Brazil flag</label>
+      {d.photo && <button className={s.remove} aria-label={pt ? 'Remover foto' : 'Remove photo'} onClick={() => change({photo: ''})}><Trash2 size={14}/></button>}
+      <label><input type="checkbox" checked={d.flag} onChange={e => change({flag: e.target.checked})}/> {pt ? 'Brasil' : 'Brazil flag'}</label>
     </div>
     {error && <span role="alert">{error}</span>}
   </>;
@@ -147,63 +195,63 @@ function Portrait({draft: d, change}: {draft: Draft; change: (patch: Partial<Dra
 type Props = {draft: Draft; change: (patch: Partial<Draft>) => void; jump: (history: boolean) => void};
 
 export default function Editor({draft: d, change, jump}: Props) {
-  function field(key: 'name'|'headline'|'phone'|'email'|'portfolio'|'linkedin'|'github'|'summary'|'emphasis'|'languages'|'grade'|'footer', label: string, rows?: number) {
+  const pt = d.locale === 'pt';
+  function field(key: 'name'|'headline'|'phone'|'email'|'portfolio'|'linkedin'|'github'|'languages'|'grade'|'footer', label: string, rows?: number) {
     return <Field label={label} rows={rows} value={d[key]} change={value => change({[key]: value})}/>;
   }
-  return <div autoCorrect="off">
-    <Section title="Profile" icon={UserRound} open onOpen={() => jump(false)}>
-      <Portrait draft={d} change={change}/>
-      {field('name','Name')}
-      {field('headline','Headline')}
-      <div className={s.pair}>{field('phone','Phone')}{field('email','Email')}</div>
-      <div className={s.pair}>{field('portfolio','Portfolio')}{field('linkedin','LinkedIn')}</div>
-      <div className={s.pair}>{field('github','GitHub')}{field('footer','Footer label')}</div>
-      {field('summary','Summary',4)}
-      {field('emphasis','Bold closing line')}
+  return <Language.Provider value={d.locale}><div autoCorrect="off">
+    <Section title={pt ? 'Perfil' : 'Profile'} icon={UserRound} open onOpen={() => jump(false)}>
+      <Portrait key={d.locale} draft={d} change={change}/>
+      {field('name',pt ? 'Nome' : 'Name')}
+      {field('headline',pt ? 'Título' : 'Headline')}
+      <div className={s.pair}>{field('phone',pt ? 'Telefone' : 'Phone')}{field('email','Email')}</div>
+      <div className={s.pair}>{field('portfolio',pt ? 'Portfólio' : 'Portfolio')}{field('linkedin','LinkedIn')}</div>
+      <div className={s.pair}>{field('github','GitHub')}{field('footer',pt ? 'Rodapé' : 'Footer label')}</div>
+      <Summary value={d.summary} change={summary => change({summary})}/>
     </Section>
-    <Section title="Tech stack" icon={CodeXml} open onOpen={() => jump(false)} count={d.groups.reduce((n,g) => n+g.items.length,0)}>
+    <Section title={pt ? 'Tecnologias' : 'Tech stack'} icon={CodeXml} open onOpen={() => jump(false)} count={d.groups.reduce((n,g) => n+g.items.length,0)}>
       <div data-sort="skill">
         <Rows items={d.groups} noun="category" name={g => g.label} empty={{label:'', items:[]}} update={groups => change({groups})}>
           {(_, __, index) => <Skills groups={d.groups} index={index} update={groups => change({groups})}/>}
         </Rows>
       </div>
     </Section>
-    <Section title="Education" icon={GraduationCap} onOpen={() => jump(false)} count={d.education.length}>
+    <Section title={pt ? 'Formação' : 'Education'} icon={GraduationCap} onOpen={() => jump(false)} count={d.education.length}>
       <Rows items={d.education} noun="education" name={v => v.course} empty={{course:'',institution:'',period:''}} update={education => change({education})}>
         {(item, patch) => <>
-          <Field label="Degree or course" value={item.course} change={course => patch({course})}/>
+          <Field label={pt ? 'Curso ou graduação' : 'Degree or course'} value={item.course} change={course => patch({course})}/>
           <div className={s.pair}>
-            <Field label="Institution" value={item.institution} change={institution => patch({institution})}/>
-            <Field label="Dates" value={item.period} change={period => patch({period})}/>
+            <Field label={pt ? 'Instituição' : 'Institution'} value={item.institution} change={institution => patch({institution})}/>
+            <Field label={pt ? 'Período' : 'Dates'} value={item.period} change={period => patch({period})}/>
           </div>
         </>}
       </Rows>
-      {field('languages','Languages',2)}{field('grade','Grade')}
+      {field('languages',pt ? 'Idiomas' : 'Languages',2)}{field('grade',pt ? 'Média' : 'Grade')}
     </Section>
-    <Section title="Experience" icon={BriefcaseBusiness} onOpen={() => jump(true)} count={d.experience.length}>
+    <Section title={pt ? 'Experiência' : 'Experience'} icon={BriefcaseBusiness} onOpen={() => jump(true)} count={d.experience.length}>
       <Rows items={d.experience} noun="job" name={v => v.role} empty={{role:'',employer:'',period:'',details:''}} update={experience => change({experience})}>
         {(item, patch) => <>
-          <Field label="Role" value={item.role} change={role => patch({role})}/>
+          <Field label={pt ? 'Cargo' : 'Role'} value={item.role} change={role => patch({role})}/>
           <div className={s.pair}>
-            <Field label="Employer" value={item.employer} change={employer => patch({employer})}/>
-            <Field label="Dates" value={item.period} change={period => patch({period})}/>
+            <Field label={pt ? 'Empresa' : 'Employer'} value={item.employer} change={employer => patch({employer})}/>
+            <Field label={pt ? 'Período' : 'Dates'} value={item.period} change={period => patch({period})}/>
           </div>
           <Highlights text={item.details} change={details => patch({details})}/>
         </>}
       </Rows>
     </Section>
-    <Section title="Projects" icon={FolderOpen} onOpen={() => jump(true)} count={d.projects.length}>
+    <Section title={pt ? 'Projetos' : 'Projects'} icon={FolderOpen} onOpen={() => jump(true)} count={d.projects.length}>
       <Rows items={d.projects} noun="project" name={v => v.name} empty={{name:'',description:'',url:'',details:'',stack:''}} update={projects => change({projects})}>
         {(item, patch) => <>
           <div className={s.pair}>
-            <Field label="Project" value={item.name} change={name => patch({name})}/>
+            <Field label={pt ? 'Projeto' : 'Project'} value={item.name} change={name => patch({name})}/>
             <Field label="Link" value={item.url} change={url => patch({url})}/>
           </div>
-          <Field label="Description" rows={2} value={item.description} change={description => patch({description})}/>
+          <Field label={pt ? 'Descrição' : 'Description'} rows={2} value={item.description} change={description => patch({description})}/>
           <Highlights text={item.details} change={details => patch({details})}/>
-          <Field label="Stack" value={item.stack} change={stack => patch({stack})}/>
+          <Field label={pt ? 'Tecnologias' : 'Stack'} value={item.stack} change={stack => patch({stack})}/>
         </>}
       </Rows>
     </Section>
-  </div>;
+  </div></Language.Provider>;
 }

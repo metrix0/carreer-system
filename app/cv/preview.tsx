@@ -1,26 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Minus, Plus, Redo2, RotateCcw, Undo2 } from 'lucide-react';
 import type { applicationContext } from './profile';
-import type { Draft } from './draft';
+import type { Draft, Locale } from './draft';
 import Editor from './editor';
 import Document from './document';
 import s from './cv.module.css';
 
 type Props = {
-  profile: Draft;
+  profile: Record<Locale, Draft>;
   context: ReturnType<typeof applicationContext>;
-  refresh: () => void;
 };
 
-export default function Preview({ profile, context, refresh }: Props) {
+type Versions = {stack: Draft[]; index: number};
+
+export default function Preview({ profile, context }: Props) {
   const [zoom, setZoom] = useState(100);
-  const [versions, setVersions] = useState({stack: [profile], index: 0});
+  const [locale, setLocale] = useState<Locale>('en');
+  const pt = locale === 'pt';
+  const [histories, setHistories] = useState(() => ({
+    en: {stack: [profile.en], index: 0},
+    pt: {stack: [profile.pt], index: 0},
+  }));
   const [showPages, setShowPages] = useState(false);
   const [page, setPage] = useState({number: 1, total: 2});
   const layout = useRef<HTMLDivElement>(null);
-  const {index, stack} = versions;
+  const {index, stack} = histories[locale];
   const draft = stack[index];
-  const dirty = draft !== profile;
+  const changed = draft !== profile[locale];
+  const dirty = histories.pt.stack[histories.pt.index] !== profile.pt ||
+    histories.en.stack[histories.en.index] !== profile.en;
+
+  function setVersions(next: Versions | ((previous: Versions) => Versions)) {
+    setHistories(previous => ({
+      ...previous, [locale]: typeof next === 'function' ? next(previous[locale]) : next,
+    }));
+  }
 
   function change(patch: Partial<Draft>) {
     setVersions(({stack, index}) => {
@@ -68,30 +82,43 @@ export default function Preview({ profile, context, refresh }: Props) {
   }
 
   return <div className={s.layout} data-preview={showPages} ref={layout}>
-    <div className={s.toolbar}>
-      <span className={s.status} data-dirty={dirty}>{dirty ? 'Unsaved draft' : 'Candidate Knowledge'}</span>
-      <div className={s.tools}>
-        <button title="Undo" aria-label="Undo" disabled={!index} onClick={() => setVersions({stack, index: index-1})}><Undo2 size={15}/></button>
-        <button title="Redo" aria-label="Redo" disabled={index >= stack.length-1} onClick={() => setVersions({stack, index: index+1})}><Redo2 size={15}/></button>
-        <button title="Reload Candidate Knowledge" aria-label="Reset" onClick={() => {
-          if (!dirty || window.confirm('Discard this draft and reload Candidate Knowledge?')) refresh();
-        }}><RotateCcw size={14}/><span>Reset</span></button>
+    <div className={s.toolbar} lang={locale}>
+      {changed && <span className={s.status}>{pt ? 'Não salvo' : 'Unsaved'}</span>}
+      {stack.length > 1 && <div className={s.tools}>
+        <button title={pt ? 'Desfazer' : 'Undo'} aria-label={pt ? 'Desfazer' : 'Undo'} disabled={!index} onClick={() => setVersions({stack, index: index-1})}><Undo2 size={15}/></button>
+        <button title={pt ? 'Refazer' : 'Redo'} aria-label={pt ? 'Refazer' : 'Redo'} disabled={index >= stack.length-1} onClick={() => setVersions({stack, index: index+1})}><Redo2 size={15}/></button>
+        <button title={pt ? 'Restaurar original' : 'Reset draft'} aria-label={pt ? 'Restaurar' : 'Reset'} onClick={() => {
+          if (!changed || window.confirm(pt ? 'Descartar as alterações em português?' : 'Discard edits to the English draft?')) {
+            setVersions({stack:[profile[locale]], index:0});
+          }
+        }}><RotateCcw size={14}/><span>{pt ? 'Restaurar' : 'Reset'}</span></button>
+      </div>}
+      <div className={s.languages} role="group" aria-label={pt ? 'Idioma do CV' : 'CV language'}>
+        {(['pt', 'en'] as const).map(code => <button key={code} lang={code} aria-pressed={locale === code}
+          data-changed={histories[code].stack[histories[code].index] !== profile[code]}
+          title={code === 'pt' ? 'Português' : 'English'} onClick={() => setLocale(code)}>
+          {code.toUpperCase()}
+        </button>)}
       </div>
-      <button className={s.switch} onClick={() => setShowPages(!showPages)}>{showPages ? 'Edit' : 'Preview'}</button>
+      <button className={s.switch} onClick={() => setShowPages(!showPages)}>
+        {showPages ? (pt ? 'Editar' : 'Edit') : (pt ? 'Prévia' : 'Preview')}
+      </button>
       <div className={s.pages}>
-        <button aria-label="Previous page" disabled={page.number <= 1} onClick={() => jump(`[data-page="${page.number-1}"]`)}><ChevronLeft size={15}/></button>
+        <button aria-label={pt ? 'Página anterior' : 'Previous page'} disabled={page.number <= 1} onClick={() => jump(`[data-page="${page.number-1}"]`)}><ChevronLeft size={15}/></button>
         <span>{page.number} / {page.total}</span>
-        <button aria-label="Next page" disabled={page.number >= page.total} onClick={() => jump(`[data-page="${page.number+1}"]`)}><ChevronRight size={15}/></button>
+        <button aria-label={pt ? 'Próxima página' : 'Next page'} disabled={page.number >= page.total} onClick={() => jump(`[data-page="${page.number+1}"]`)}><ChevronRight size={15}/></button>
       </div>
       <div className={s.zoom}>
-        <button aria-label="Zoom out" disabled={zoom <= 60} onClick={() => setZoom(zoom-10)}><Minus size={14}/></button>
-        <button aria-label="Reset zoom" title="Reset zoom" onClick={() => setZoom(100)}>{zoom}%</button>
-        <button aria-label="Zoom in" disabled={zoom >= 160} onClick={() => setZoom(zoom+10)}><Plus size={14}/></button>
+        <button aria-label={pt ? 'Diminuir zoom' : 'Zoom out'} disabled={zoom <= 60} onClick={() => setZoom(zoom-10)}><Minus size={14}/></button>
+        <button aria-label={pt ? 'Restaurar zoom' : 'Reset zoom'} title={pt ? 'Restaurar zoom' : 'Reset zoom'} onClick={() => setZoom(100)}>{zoom}%</button>
+        <button aria-label={pt ? 'Aumentar zoom' : 'Zoom in'} disabled={zoom >= 160} onClick={() => setZoom(zoom+10)}><Plus size={14}/></button>
       </div>
     </div>
-    <aside aria-label="Edit CV">
+    <aside lang={locale} aria-label={pt ? 'Editar CV' : 'Edit CV'}>
       {(context.invalid || context.id) && <div className={s.note}>
-        {context.invalid ? 'Invalid application ID.' : 'Application tailoring is disabled.'} Showing the general profile.
+        {pt ? (context.invalid ? 'ID de candidatura inválido.' : 'Personalização por vaga desativada.') :
+          (context.invalid ? 'Invalid application ID.' : 'Application tailoring is disabled.')}
+        {pt ? ' Exibindo o perfil geral.' : ' Showing the general profile.'}
       </div>}
       <Editor draft={draft} change={change} jump={history => jump(`[data-history="${history}"]`)}/>
     </aside>

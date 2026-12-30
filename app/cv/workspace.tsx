@@ -10,7 +10,7 @@ import Preview from './preview';
 import styles from './cv.module.css';
 
 type State = { status: 'loading' | 'signedOut' | 'denied' | 'error' } |
-  { status: 'ready'; profile: Draft };
+  { status: 'ready'; profile: {en: Draft; pt: Draft} };
 
 export default function CvWorkspace() {
   const context = applicationContext(useSearchParams().getAll('application_id'));
@@ -21,13 +21,13 @@ export default function CvWorkspace() {
     let controller: AbortController | undefined;
     async function load(signal: AbortSignal) {
       try {
-        const { data, error, status } = await supabase.rpc('get_cv_editor').abortSignal(signal);
+        const { data, error, status } = await supabase.rpc('get_cv_editor_languages').abortSignal(signal);
         if (signal.aborted) return;
         if (error) {
           const denied = status === 401 || status === 403 || error.code === '42501';
           setState({ status: denied ? 'denied' : 'error' });
         } else {
-          setState({ status: 'ready', profile: draftFrom(data) });
+          setState({ status: 'ready', profile: {en: draftFrom(data), pt: draftFrom(data, 'pt')} });
         }
       } catch {
         if (!signal.aborted) setState({ status: 'error' });
@@ -65,7 +65,7 @@ export default function CvWorkspace() {
   }
 
   if (state.status === 'ready') {
-    return <Preview profile={state.profile} context={context} refresh={refresh}/>;
+    return <Preview profile={state.profile} context={context}/>;
   }
   const loading = state.status === 'loading';
   const message = {

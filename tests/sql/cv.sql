@@ -30,6 +30,7 @@ insert into vault.decrypted_secrets(name, decrypted_secret) values
 \ir ../../supabase/migrations/20261230134910_cv_profile.sql
 
 \ir ../../supabase/migrations/20261230140924_cv_editor.sql
+\ir ../../supabase/migrations/20261230143725_cv_editor_languages.sql
 set local role anon;
 do $$ begin
   perform public.get_cv_profile();
@@ -48,6 +49,11 @@ end $$;
 do $$ begin
   perform public.get_cv_editor();
   raise exception 'Editor non-owner access';
+exception when insufficient_privilege then null;
+end $$;
+do $$ begin
+  perform public.get_cv_editor_languages();
+  raise exception 'Localized editor non-owner access';
 exception when insufficient_privilege then null;
 end $$;
 set local test.uid = '11111111-1111-4111-8111-111111111111';
@@ -70,6 +76,29 @@ begin
     or e->>'headline' is distinct from 'Engineer | Web' or e->>'summary' is distinct from 'Builds tools.'
     or e#>>'{groups,backend,0}' is distinct from 'Node'
     then raise exception 'Editor boundary failed'; end if;
+end $$;
+reset role;
+update vault.decrypted_secrets set decrypted_secret = '{
+  "source_documents":{
+    "cv_pt_br":{"text":"Alex Example\nEngenharia | Web\nPRIVATE\nRESUMO\nCrio sites.\nTECH STACK\nPRIVATE"},
+    "cv_en":{"text":"Alex Example\nEngineer | Web\nPRIVATE\nSUMMARY\nI make sites.\nTECH STACK        EDUCATION\nCSS       2021-2024 – Web Development, Academy\nEXPERIENCE AND PROJECTS\n2024 until now –Developer – Studio\n• Built a site.\n• Tested it.\nDemo — Example application\n• Added tests.\nLast — Second project\nMore projects in PRIVATE"}
+  },
+  "employment_history":[{"role":"Dev","period":"2024–atual","responsibilities":["Criei sites."]}],
+  "projects":[{"name":"Demo"},{"name":"Last"}],
+  "education_history":[{"course":"Web","period":"2021–2024"}]
+}' where name = 'career_radar_candidate_answers';
+set local role authenticated;
+do $$
+declare e jsonb := public.get_cv_editor_languages();
+begin
+  if has_function_privilege('anon','public.get_cv_editor_languages()','execute')
+    or e::text like '%PRIVATE%' or e#>>'{pt,summary}' is distinct from 'Crio sites.'
+    or e#>>'{en,education,0,course}' is distinct from 'Web Development'
+    or e#>>'{en,experience,0,role}' is distinct from 'Developer'
+    or e#>>'{en,experience,0,responsibilities,1}' is distinct from 'Tested it.'
+    or e#>>'{en,projects,0,description}' is distinct from 'Example application'
+    or e#>>'{en,projects,1,description}' is distinct from 'Second project'
+    then raise exception 'Unexpected language projection'; end if;
 end $$;
 reset role;
 update vault.decrypted_secrets set decrypted_secret = '{"candidate":"Changed"}'

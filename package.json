@@ -12,12 +12,14 @@
     "@supabase/supabase-js": "2.119.0",
     "esbuild": "0.25.12",
     "lucide-react": "0.468.0",
+    "markdown-it": "14.3.1",
     "next": "16.4.6",
     "playwright-core": "1.66.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@types/markdown-it": "14.2.0",
     "@types/node": "22.10.2",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
