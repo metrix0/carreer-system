@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import Document from '../../app/cv/document';
-import type { PrintInput } from './builder';
+import type { DocumentInput, PrintInput } from './builder';
 import './print.css';
 
 function Cover({ draft, cover, locale }: PrintInput) {
@@ -38,13 +38,14 @@ function Cover({ draft, cover, locale }: PrintInput) {
 }
 
 // The editor owns all CV markup, styles, and pagination after the cover.
-export function mount(input: PrintInput) {
+export function mount(input: DocumentInput) {
   document.documentElement.lang = input.locale;
   const root = createRoot(document.getElementById('root')!);
   flushSync(() => root.render(<>
-    <Cover {...input}/>
+    {input.cover && <Cover {...input}/>}
     <Document draft={input.draft} zoom={100}/>
   </>));
+  if (!input.cover) return true;
   const page = document.getElementById('cover')!;
   for (const density of ['compact', 'dense', 'extended']) {
     if (page.scrollHeight <= page.clientHeight && page.scrollWidth <= page.clientWidth) break;

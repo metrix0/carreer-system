@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createApi } from '../server/cv/api';
 import { renderPdf } from '../server/cv/pdf';
+import { draftFrom } from '../app/cv/draft';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const updated_at = '2026-05-12T12:00:00Z';
@@ -48,6 +49,8 @@ async function run() {
   });
   try {
     mkdirSync('test-results/cv-pdf', { recursive: true });
+    const plain = await renderPdf({ draft: { ...draftFrom(editor), photo: '' }, locale: 'en' });
+    writeFileSync('test-results/cv-pdf/cv-only.pdf', plain);
     for (const scenario of ['standard', 'short-letter', 'long-letter', 'overflow']) {
       const payload = structuredClone(body);
       const original = { ...job };

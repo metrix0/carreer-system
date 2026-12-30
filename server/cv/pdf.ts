@@ -1,24 +1,11 @@
-import { resolve } from 'node:path';
-import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
-import type { PrintInput } from './builder';
+import type { DocumentInput } from './builder';
 import { Failure } from './profile';
-
-async function compile() {
-  const result = await build({
-    entryPoints: [resolve('server/cv/print.tsx')], bundle: true, write: false, outdir: 'print',
-    platform: 'browser', format: 'iife', globalName: 'CvPrint', jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"production"' }, minify: true,
-  });
-  const js = result.outputFiles.find(f => f.path.endsWith('.js'));
-  const css = result.outputFiles.find(f => f.path.endsWith('.css'));
-  if (!js || !css) throw new Failure(503, 'builder_unavailable');
-  return { js: js.text, css: css.text };
-}
+import { compile } from './assets';
 
 // Cache application code only. Every job receives an isolated, offline browser.
 let assets: ReturnType<typeof compile> | undefined;
-export async function renderPdf(input: PrintInput): Promise<Buffer> {
+export async function renderPdf(input: DocumentInput): Promise<Buffer> {
   const { js, css } = await (assets ??= compile().catch(error => { assets = undefined; throw error; }));
   const browser = await chromium.launch({
     headless: true, timeout: 15000,
@@ -36,7 +23,7 @@ export async function renderPdf(input: PrintInput): Promise<Buffer> {
     await page.addScriptTag({ content: js });
     // Playwright serializes the data separately from executable source.
     const fits = await page.evaluate(data => {
-      const app = window as unknown as { CvPrint: { mount(input: PrintInput): boolean } };
+      const app = window as unknown as { CvPrint: { mount(input: DocumentInput): boolean } };
       return app.CvPrint.mount(data);
     }, input);
     if (!fits) throw new Failure(422, 'cover_too_long');

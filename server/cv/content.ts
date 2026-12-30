@@ -1,3 +1,5 @@
+import { jobFields, validate } from './fields';
+export type { Customization } from './fields';
 import { Failure, type ApprovedProfile, type Locale, type Placement } from './profile';
 
 export type Job = {
@@ -23,52 +25,8 @@ function postingText(value: unknown) {
   ).join(' ');
 }
 
-export type Customization = {
-  skill_order: string[];
-  skill_badges: string[];
-  project_order: string[];
-  experience_order: string[];
-  achievement_order: string[];
-  cover_letter: { opening: 0 | 1; evidence: string[]; closing: 0 | 1 };
-};
-
-function exactKeys(value: unknown, keys: string): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).sort().join() === keys;
-}
-
-function choices(value: unknown, allowed: string[], limit = allowed.length): string[] {
-  const valid = new Set(allowed);
-  if (!Array.isArray(value) || value.length > limit || new Set(value).size !== value.length ||
-      value.some(key => !valid.has(key))) throw new Failure(422, 'invalid_selection');
-  return value;
-}
-
-function validate(value: unknown, profile: ApprovedProfile): Customization {
-  if (!exactKeys(value, 'achievement_order,cover_letter,experience_order,project_order,skill_badges,skill_order') ||
-      !exactKeys(value.cover_letter, 'closing,evidence,opening')) throw new Failure(400, 'invalid_customization');
-  const { opening, closing, evidence } = value.cover_letter;
-  if ((opening !== 0 && opening !== 1) || (closing !== 0 && closing !== 1)) {
-    throw new Failure(422, 'invalid_letter_variant');
-  }
-  const movable = (rows: Placement[]) => rows.filter(row => !row.fixed).map(row => row.id);
-  const bullets = profile.experience.flatMap(({ id, fixed }, i) =>
-    profile.cv.experience[i].responsibilities.map((text, j) => ({
-      key: 'profile.experience.' + id + '.responsibilities.' + j, fixed,
-      usable: text.length <= 320 && !!profile.cv.experience[i].role,
-    })));
-  const facts = profile.projects.flatMap(({ id }, i) => {
-    const text = profile.cv.projects[i].description;
-    return text && text.length <= 320 ? ['profile.projects.' + id + '.description'] : [];
-  }).concat(bullets.filter(b => b.usable).map(b => b.key));
-  return {
-    skill_order: choices(value.skill_order, profile.cv.skills),
-    skill_badges: choices(value.skill_badges, profile.cv.skills, 6),
-    project_order: choices(value.project_order, movable(profile.projects)),
-    experience_order: choices(value.experience_order, movable(profile.experience)),
-    achievement_order: choices(value.achievement_order, bullets.filter(b => !b.fixed).map(b => b.key)),
-    cover_letter: { opening, closing, evidence: choices(evidence, facts, 2) },
-  };
+export function jobExcerpt(description: unknown, requirements: unknown) {
+  return excerpt(postingText(description) || postingText(requirements), jobFields[2].limit);
 }
 
 // Caller priorities fill movable slots only. Everything else keeps its relative order.
@@ -85,7 +43,7 @@ export function customize(profile: ApprovedProfile, job: Job, locale: Locale, ra
   const plan = parameters.cover_letter;
   const pt = locale === 'pt-BR';
   const company = plain(job.company), position = plain(job.position);
-  if (!company || !position || company.length > 160 || position.length > 160) {
+  if (jobFields.some(f => f.required && (!plain(job[f.key]) || plain(job[f.key]).length > f.limit))) {
     throw new Failure(422, 'invalid_job');
   }
   const description = postingText(job.description), requirements = postingText(job.requirements);
@@ -130,7 +88,7 @@ export function customize(profile: ApprovedProfile, job: Job, locale: Locale, ra
   }
   if (profile.legacy) warnings.push('placement_unavailable_order_preserved');
   if (!description) warnings.push('job_description_missing');
-  if ((description || requirements).length > 440) warnings.push('job_description_excerpt');
+  if ((description || requirements).length > jobFields[2].limit) warnings.push('job_description_excerpt');
   if (!badges.length) questions.push(pt ? 'Quais competências da vaga você pode confirmar?' :
     'Which skills listed in the posting can you confirm?');
   if (!plan.evidence.length) questions.push(pt ? 'Qual realização demonstra sua experiência para esta vaga?' :
@@ -180,7 +138,7 @@ export function customize(profile: ApprovedProfile, job: Job, locale: Locale, ra
     }
     paragraphs.push(closings[plan.closing]);
     return {
-      cover_page: { company, position, job_description: excerpt(description || requirements, 440),
+      cover_page: { company, position, job_description: jobExcerpt(description, requirements),
         skill_badges: parameters.skill_badges, paragraphs },
       cv: { ...cv, skills: skills.map(s => s.item), projects, experience },
       sources, questions, warnings,

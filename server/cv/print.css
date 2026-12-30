@@ -3,6 +3,7 @@
 body { margin: 0; width: 816px; }
 #root > [aria-label="CV pages"] { padding: 0; overflow: visible; width: 816px; }
 #root [data-page] { margin: 0; box-shadow: none; break-before: page; break-inside: avoid; }
+#root > [aria-label="CV pages"]:first-child > [data-page]:first-child { break-before: auto; }
 #root [data-page]::after, #root > [aria-label="CV pages"] > span { display: none; }
 /* One centered sheet of stationery. Auto margins split only spare space so
    an overlong letter stays measurable and can switch to a roomier column. */

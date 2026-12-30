@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {BookOpen,FileText,Flag,LogOut,Plus,Radar,RefreshCw,Wifi,WifiOff} from 'lucide-react';
+import {BookOpen,Flag,LogOut,Plus,Radar,RefreshCw,Wifi,WifiOff} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
 import {entries,lanes,portalHealth,sessionState,type Board,type Job,type Action} from '@/lib/board';
 import {dateLabel,safeUrl,sortTasks} from '@/lib/model';
@@ -10,6 +10,7 @@ import Knowledge from './knowledge';
 import JobForm from './job-form';
 import LaneTable from './lane';
 import Filters from './filters';
+import GenerateCv from './generate-cv';
 
 function Brand(){return <div className="brand"><Radar size={25}/>Career Radar</div>;}
 
@@ -79,7 +80,7 @@ function Workspace(){
     <header><Brand/>
       <div className="tools">
         <button onClick={()=>setPanel('knowledge')}><BookOpen size={16}/>Knowledge</button>
-        <button className="primary" disabled title="CV generation is not connected yet"><FileText size={16}/>Generate CV</button>
+        <GenerateCv jobs={board.jobs}/>
         <button className="plain" title="Sign out" aria-label="Sign out" onClick={async()=>{
           if((await supabase.auth.signOut()).error)setError('Could not sign out. Try again.');
         }}><LogOut size={17}/></button>

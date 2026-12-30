@@ -8,6 +8,7 @@ export type PrintInput = {
   cover: Selection['content']['cover_page'];
   locale: Locale;
 };
+export type DocumentInput = PrintInput | { draft: Draft; locale: Locale; cover?: never };
 
 // Join the builder's own input fields to the validated ordering. Never look up
 // projects by display name: duplicate names can have different links and bullets.
