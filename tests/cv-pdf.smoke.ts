@@ -48,15 +48,29 @@ async function run() {
   });
   try {
     mkdirSync('test-results/cv-pdf', { recursive: true });
-    for (const scenario of ['standard', 'overflow']) {
+    for (const scenario of ['standard', 'short-letter', 'long-letter', 'overflow']) {
+      const payload = structuredClone(body);
+      const original = { ...job };
+      if (scenario === 'short-letter') {
+        job.description = job.requirements = '';
+        payload.customization.skill_badges = [];
+        payload.customization.cover_letter.evidence = [];
+      }
+      if (scenario === 'long-letter') {
+        job.position = 'Frontend Developer for Accessible Transportation and Passenger Information Systems';
+        job.company = 'Cityline Mobility and Regional Transit Services';
+        job.description += ' Collaborate with transit agencies to improve route maps and real-time alerts across several networks. Test the experience on mobile and desktop, and document accessibility decisions for the team.';
+        payload.customization.skill_badges = base.skills.slice(0, 6);
+      }
       if (scenario === 'overflow') {
         base.experience[0].responsibilities.push(...Array.from({ length: 55 }, (_, i) =>
           'Checkpoint ' + String(i + 1).padStart(2, '0') + ' tested connections across several rail stations and bus routes.'));
       }
       const res = await api.handle(new Request('http://localhost/v1/cv/customize', {
         method: 'POST', headers: { Authorization: 'Bearer synthetic', 'Content-Type': 'application/json', 'Idempotency-Key': scenario },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
       }));
+      Object.assign(job, original);
       if (!res.ok) throw new Error(await res.text());
       assert.equal(res.headers.get('Content-Type'), 'application/pdf');
       const bytes = Buffer.from(await res.arrayBuffer());

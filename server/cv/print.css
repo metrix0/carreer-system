@@ -4,26 +4,105 @@ body { margin: 0; width: 816px; }
 #root > [aria-label="CV pages"] { padding: 0; overflow: visible; width: 816px; }
 #root [data-page] { margin: 0; box-shadow: none; break-before: page; break-inside: avoid; }
 #root [data-page]::after, #root > [aria-label="CV pages"] > span { display: none; }
+/* One centered sheet of stationery. Auto margins split only spare space so
+   an overlong letter stays measurable and can switch to a roomier column. */
 #cover {
-  height: 1056px; padding: 64px 69px; overflow-wrap: anywhere;
-  font: 17px/1.55 Arial, sans-serif; color: #172437;
-  display: flex; flex-direction: column; align-items: stretch;
+  --ink: #162f49;
+  --brass: #885c31;
+  --display: "Baskerville Old Face", Baskerville, "Times New Roman", serif;
+  height: 1056px;
+  padding: 86px 141px;
+  display: flex;
+  flex-direction: column;
+  font: 17px/1.56 Georgia, "Times New Roman", serif;
+  color: #222f3c;
+  overflow-wrap: anywhere;
 }
 #cover > * { flex: none; }
-.masthead { display: flex; justify-content: space-between; align-items: baseline; gap: 24px;
-  border-bottom: 2px solid #183553; padding-bottom: 14px; margin-bottom: 38px; font-size: 20px; }
-.masthead span, #cover aside strong { color: #325578; font-size: 12px; letter-spacing: 1.6px;
-  font-weight: bold; text-transform: uppercase; }
-#cover h1 { margin: 0; font-size: 2.1em; line-height: 1.12; letter-spacing: -.6px; }
-.company { color: #245b88; font-size: 1.32em; margin-top: 4px; }
-#cover ul { padding: 0; margin: 1em 0 0; display: flex; flex-wrap: wrap; gap: 7px; list-style: none; }
-#cover li { background: #eaf2f9; color: #17476d; padding: 4px 12px; border-radius: 18px; font: bold .84em/1.4 Arial; }
-#cover section { padding: 1.2em 0; }
-#cover p { margin: .9em 0; }
-#cover aside { margin-top: auto; padding-top: 15px; border-top: 1px solid #aebdcb; color: #3d5063; font-size: .9em; }
-#cover aside strong { display: block; margin-bottom: 6px; }
-#cover.compact, #cover.dense { padding-block: 40px; font-size: 16px; line-height: 1.4; }
-#cover.dense { font-size: 14px; }
-#cover.dense .masthead { margin-bottom: 18px; }
-#cover.dense section { padding-block: .5em; }
-#cover.dense p { margin: .6em 0; }
+#cover > :first-child { margin-top: auto; }
+#cover > :last-child { margin-bottom: auto; }
+#cover .letterhead { text-align: center; color: var(--ink); }
+#cover .ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .95em;
+  margin-bottom: .8em;
+}
+#cover .ornament::before, #cover .ornament::after {
+  content: "";
+  width: 4em;
+  border-top: 1px solid #c8ad87;
+}
+#cover .ornament svg { width: 2.65em; }
+#cover .kicker {
+  font: 600 11.5px/1.3 "Segoe UI", Arial, sans-serif;
+  color: var(--brass);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  padding-left: .1em;
+}
+#cover h1 {
+  margin: .27em 0 .08em;
+  font: 400 2.7em/1.05 var(--display);
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+#cover .company { font-size: 1.17em; font-style: italic; color: #405e76; text-wrap: balance; }
+#cover ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  list-style: none;
+  gap: .45em;
+  margin: 1em 0 0;
+  padding: 0;
+}
+#cover li {
+  max-width: 100%;
+  padding: .28em 1em .35em;
+  border: 1px solid #cddce6;
+  border-radius: 2em;
+  color: #254963;
+  background: #f3f7fa;
+  font: 600 .79em/1.25 "Segoe UI", Arial, sans-serif;
+}
+#cover section { margin-top: 2.25em; }
+#cover p { margin: 0; text-wrap: pretty; }
+#cover p + p { margin-top: .9em; }
+#cover .signoff { margin-top: 1.35em; }
+#cover .signoff span {
+  display: block;
+  color: var(--ink);
+  font: italic 1.65em/1.25 "Palatino Linotype", Palatino, Georgia, serif;
+  margin-top: .08em;
+}
+#cover aside {
+  margin-top: 2.7em;
+  font: .83em/1.55 "Segoe UI", Arial, sans-serif;
+  text-align: center;
+  color: #495d70;
+  text-wrap: balance;
+}
+#cover aside .kicker {
+  display: flex;
+  align-items: center;
+  gap: 1.25em;
+  font-size: 10.5px;
+  letter-spacing: .09em;
+  margin-bottom: .85em;
+}
+#cover aside .kicker::before, #cover aside .kicker::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid #d6c7b4;
+}
+
+#cover.compact { padding: 64px 121px; font-size: 16.5px; line-height: 1.46; }
+#cover.dense { padding: 54px 98px; font-size: 16px; line-height: 1.42; }
+#cover.extended { padding: 40px 78px; font-size: 15px; line-height: 1.35; }
+#cover:is(.dense, .extended) h1 { font-size: 2.2em; }
+#cover:is(.dense, .extended) section { margin-top: 1.5em; }
+#cover:is(.dense, .extended) p + p { margin-top: .65em; }
+#cover:is(.dense, .extended) aside { margin-top: 1.8em; }
+#cover.extended .ornament { display: none; }
