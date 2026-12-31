@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 
-const origin = 'https://dashboard.example.org';
+const origin = 'https://carreer.johnvitor.com';
+const sendPath = '/functions/v1/send-sign-in-email';
 const email = 'owner@example.org';
 const user = {id:'owner',email};
 const tokens = {access_token:'example.token.test',refresh_token:'fake',expires_in:3600,token_type:'bearer'};
@@ -12,6 +13,7 @@ async function check(browser, flow) {
   const page = await browser.newPage({viewport:{width:flow==='code'?390:1280,height:820},serviceWorkers:'block'});
   page.setDefaultTimeout(6000);
   const requests = [], errors = [];
+  let sends = 0;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{
     const req = route.request(), url = new URL(req.url());
@@ -21,9 +23,10 @@ async function check(browser, flow) {
     }
     if(req.method()==='GET' && url.pathname.startsWith('/rest/v1/'))return route.fulfill({json:[]});
     if(url.pathname==='/auth/v1/user')return route.fulfill({json:user});
-    if(req.method()==='POST' && url.pathname.startsWith('/auth/v1/')){
+    if(req.method()==='POST' && (url.pathname===sendPath || url.pathname.startsWith('/auth/v1/'))){
       const body = req.postDataJSON();
       requests.push({url,body});
+      if(url.pathname===sendPath)return route.fulfill({json:{delivery:++sends===1?'supabase':'email'}});
       if(url.pathname==='/auth/v1/otp')return route.fulfill({json:{}});
       if(url.pathname==='/auth/v1/verify' && body.token!=='01234567'){
         return route.fulfill({status:403,json:{error_code:'otp_expired',msg:'Token has expired or is invalid'}});
@@ -54,12 +57,13 @@ async function check(browser, flow) {
       if(process.env.SCREENSHOTS)await page.screenshot({path:'test-results/signin-code.png',animations:'disabled'});
       await code.fill('123');
       await click('Verify code');
-      assert.equal(requests.length,1);
+      assert.equal(requests.length,2);
       await code.fill('111111');
       await click('Verify code');
       await page.getByText(/invalid|expired/i).waitFor();
       await click('Resend email');
       await page.getByRole('status').waitFor();
+      await page.getByText(/enter the code sent to/i).waitFor();
       assert.equal(await code.inputValue(),'');
       await code.fill('0123 4567');
       await code.press('Enter');
@@ -67,10 +71,11 @@ async function check(browser, flow) {
   }
   await page.getByRole('button',{name:'Sign out'}).waitFor();
   assert.deepEqual(requests.map(({url})=>url.pathname),{
-    link:[],password:['/auth/v1/token'],code:['/auth/v1/otp','/auth/v1/verify','/auth/v1/otp','/auth/v1/verify']
+    link:[],password:['/auth/v1/token'],code:[sendPath,'/auth/v1/otp','/auth/v1/verify',sendPath,'/auth/v1/verify']
   }[flow]);
   for(const {url,body} of requests){
     assert.equal(body.email,email);
+    if(url.pathname===sendPath)assert.deepEqual(body,{email});
     if(url.pathname==='/auth/v1/otp'){
       assert.equal(url.searchParams.get('redirect_to'),origin);
       assert.equal(body.create_user,false);

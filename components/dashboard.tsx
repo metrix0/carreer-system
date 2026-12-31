@@ -155,6 +155,7 @@ type SignInStep = 'password' | 'email' | 'code';
 function SignIn(){
   const [step,setStep]=useState<SignInStep>('password');
   const [email,setEmail]=useState(''),[code,setCode]=useState('');
+  const [includesCode,setIncludesCode]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const emailField=useRef<HTMLInputElement>(null),codeField=useRef<HTMLInputElement>(null);
 
@@ -168,13 +169,23 @@ function SignIn(){
     const address=email.trim();
     try{
       if(action==='email'){
-        const {error}=await supabase.auth.signInWithOtp({
+        let direct=false;
+        if(location.origin==='https://carreer.johnvitor.com'){
+          const delivery=await supabase.functions.invoke('send-sign-in-email',{body:{email:address},timeout:20000});
+          if(delivery.error||!['email','supabase'].includes(delivery.data?.delivery)){
+            setError('Could not send the sign-in email. Try again in a minute.');
+            return;
+          }
+          direct=delivery.data.delivery==='email';
+        }
+        const {error}=direct?{error:null}:await supabase.auth.signInWithOtp({
           email:address,options:{shouldCreateUser:false,emailRedirectTo:location.origin}
         });
         if(error)setError(error.status===429?'Please wait before requesting another email.':'Could not send the sign-in email. Check the address and try again.');
         else{
+          setIncludesCode(direct);
           show('code');
-          if(step==='code'){setNotice('New email sent. Use the latest email to sign in.');codeField.current?.focus();}
+          if(step==='code'){setNotice('Use the latest email. Allow a minute between requests.');codeField.current?.focus();}
         }
       }else if(action==='code'){
         const {error}=await supabase.auth.verifyOtp({email:address,token:code,type:'email'});
@@ -197,7 +208,8 @@ function SignIn(){
       void authenticate(step,String(new FormData(e.currentTarget).get('password')??''));
     }}>
       {step==='code'?<>
-        <p id="code-help">Open the sign-in link sent to <strong>{email}</strong>. If the email includes a code, you can enter it here instead.</p>
+        <p id="code-help">{includesCode?<>Enter the code sent to <strong>{email}</strong> or open the link in the same email.</>:
+          <>Open the sign-in link sent to <strong>{email}</strong>. If the email includes a code, you can enter it here instead.</>}</p>
         <label>One-time code<input ref={codeField} name="code" type="text" autoFocus required readOnly={busy}
           aria-describedby="code-help" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}"
           title="Enter the 6 to 10 digits from your email" value={code}
