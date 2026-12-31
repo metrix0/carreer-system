@@ -1,7 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {BookOpen,Flag,LogOut,Plus,Radar,RefreshCw,Trash2,Undo2,Wifi,WifiOff} from 'lucide-react';
-import {supabase} from '@/lib/supabase';
+import {supabase,supabaseUrl} from '@/lib/supabase';
+import {emailSignIn} from '@/lib/email-sign-in';
 import {entries,flaggedRows,lanes,progress,portalHealth,sessionState,type Board,type Job,type Action} from '@/lib/board';
 import {dateLabel,safeUrl,sortTasks} from '@/lib/model';
 import {completeAction,loadBoard,saveJob} from '@/lib/tracker';
@@ -155,7 +156,6 @@ type SignInStep = 'password' | 'email' | 'code';
 function SignIn(){
   const [step,setStep]=useState<SignInStep>('password');
   const [email,setEmail]=useState(''),[code,setCode]=useState('');
-  const [includesCode,setIncludesCode]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const emailField=useRef<HTMLInputElement>(null),codeField=useRef<HTMLInputElement>(null);
 
@@ -169,29 +169,25 @@ function SignIn(){
     const address=email.trim();
     try{
       if(action==='email'){
-        let direct=false;
-        if(location.origin==='https://carreer.johnvitor.com'){
-          const delivery=await supabase.functions.invoke('send-sign-in-email',{body:{email:address},timeout:20000});
-          if(delivery.error||!['email','supabase'].includes(delivery.data?.delivery)){
-            setError('Could not send the sign-in email. Try again in a minute.');
-            return;
-          }
-          direct=delivery.data.delivery==='email';
-        }
-        const {error}=direct?{error:null}:await supabase.auth.signInWithOtp({
+        const {error}=await supabase.auth.signInWithOtp({
           email:address,options:{shouldCreateUser:false,emailRedirectTo:location.origin}
         });
         if(error)setError(error.status===429?'Please wait before requesting another email.':'Could not send the sign-in email. Check the address and try again.');
         else{
-          setIncludesCode(direct);
           show('code');
           if(step==='code'){setNotice('Use the latest email. Allow a minute between requests.');codeField.current?.focus();}
         }
       }else if(action==='code'){
-        const {error}=await supabase.auth.verifyOtp({email:address,token:code,type:'email'});
+        const credential=emailSignIn(code,address,supabaseUrl);
+        if(!credential){
+          setError('Paste the original sign-in link from your email or enter a valid code.');
+          codeField.current?.select();
+          return;
+        }
+        const {error}=await supabase.auth.verifyOtp(credential);
         if(error){
           setError(error.status===429?'Too many attempts. Please wait and try again.':
-            error.code==='otp_expired'?'Invalid or expired code. Try again or request a new email.':'Could not verify the code. Try again.');
+            error.code==='otp_expired'?'Invalid or expired code or link. Try again or request a new email.':'Could not verify the code or link. Try again.');
           codeField.current?.focus();
           codeField.current?.select();
         }
@@ -208,20 +204,18 @@ function SignIn(){
       void authenticate(step,String(new FormData(e.currentTarget).get('password')??''));
     }}>
       {step==='code'?<>
-        <p id="code-help">{includesCode?<>Enter the code sent to <strong>{email}</strong> or open the link in the same email.</>:
-          <>Open the sign-in link sent to <strong>{email}</strong>. If the email includes a code, you can enter it here instead.</>}</p>
-        <label>One-time code<input ref={codeField} name="code" type="text" autoFocus required readOnly={busy}
-          aria-describedby="code-help" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}"
-          title="Enter the 6 to 10 digits from your email" value={code}
-          onChange={e=>{setCode(e.target.value.replace(/[\s-]/g,''));setError('');}}/></label>
+        <p id="code-help">Open the link sent to <strong>{email}</strong> or copy its address and paste it here.</p>
+        <label>One-time code or link<input ref={codeField} name="code" type={code.length>20?'password':'text'} autoFocus required readOnly={busy}
+          aria-describedby="code-help" autoComplete="one-time-code" spellCheck={false} autoCapitalize="none"
+          maxLength={4096} value={code} onChange={e=>{setCode(e.target.value);setError('');}}/></label>
       </>:<label>Email address<input ref={emailField} type="email" name="email" required readOnly={busy}
         autoComplete="email" value={email} onChange={e=>{setEmail(e.target.value);setError('');}}/></label>}
       {step==='password'&&<label>Password<input type="password" name="password" required readOnly={busy} autoComplete="current-password"/></label>}
       {error&&<p role="alert">{error}</p>}
       {notice&&<p role="status">{notice}</p>}
-      <button disabled={busy} className="primary">{busy?'Please wait…':step==='code'?'Verify code':step==='email'?'Send sign-in email':'Sign in'}</button>
+      <button disabled={busy} className="primary">{busy?'Please wait…':step==='email'?'Send sign-in email':'Sign in'}</button>
     </form>
-    {step==='email'&&<button className="plain" disabled={busy} onClick={()=>{if(emailField.current?.reportValidity())show('code');}}>I already have a code</button>}
+    {step==='email'&&<button className="plain" disabled={busy} onClick={()=>{if(emailField.current?.reportValidity())show('code');}}>I already have a code or link</button>}
     {step==='code'&&<div className="tools">
       <button className="plain" disabled={busy} onClick={()=>void authenticate('email')}>Resend email</button>
       <button className="plain" disabled={busy} onClick={()=>show('email')}>Change email</button>
