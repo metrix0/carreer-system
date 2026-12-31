@@ -151,10 +151,6 @@ summary{font-weight:600;cursor:pointer}
 .signin{width:min(410px,92vw);padding:34px}
 .signin h1{margin:28px 0 20px}
 .signin button{width:100%;margin-top:10px}
-.signin p{overflow-wrap:anywhere}
-.signin input{font-size:16px}
-.signin input[name=code][type=text]{font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:.25em;text-align:center}
-.signin .tools button{width:auto;flex:1;color:var(--blue)}
 @media(max-width:1190px){
   .workspace,header{padding-left:18px;padding-right:18px}
   .board{gap:9px}

@@ -24,11 +24,3 @@ npm run dev
 Open [localhost:3000](http://localhost:3000). Before publishing, run `npm run typecheck`, `npm test` and `npm run build`.
 
 Next.js exports the dashboard to `out/`. Vercel deploys from Git. See the [database schema](supabase/schema.sql) and [migrations](supabase/migrations/).
-
-### Sign-in email
-
-The dashboard uses Supabase Auth directly with signups disabled. Open the sign-in link or copy its address into **One-time code or link**. The app verifies the token with the configured Supabase project and ignores the link's redirect. Password reset links and invitations are rejected.
-
-Numeric codes are accepted when the sender includes them in the message. See [the optional sign-in template](supabase/templates/magic-link.html) and [Supabase’s sender requirements](https://supabase.com/docs/guides/auth/auth-email-templates#editing-email-templates).
-
-After building, run `node tests/signin.smoke.cjs` with Chromium installed or `CHROMIUM_PATH` set. It tests sign-in with simulated responses and sends no email.

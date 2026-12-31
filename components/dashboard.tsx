@@ -1,8 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {BookOpen,Flag,LogOut,Plus,Radar,RefreshCw,Trash2,Undo2,Wifi,WifiOff} from 'lucide-react';
-import {supabase,supabaseUrl} from '@/lib/supabase';
-import {emailSignIn} from '@/lib/email-sign-in';
+import {supabase} from '@/lib/supabase';
 import {entries,flaggedRows,lanes,progress,portalHealth,sessionState,type Board,type Job,type Action} from '@/lib/board';
 import {dateLabel,safeUrl,sortTasks} from '@/lib/model';
 import {completeAction,loadBoard,saveJob} from '@/lib/tracker';
@@ -151,77 +150,23 @@ function Workspace(){
   </>;
 }
 
-type SignInStep = 'password' | 'email' | 'code';
-
 function SignIn(){
-  const [step,setStep]=useState<SignInStep>('password');
-  const [email,setEmail]=useState(''),[code,setCode]=useState('');
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const emailField=useRef<HTMLInputElement>(null),codeField=useRef<HTMLInputElement>(null);
-
-  function show(next:SignInStep){
-    setStep(next);setCode('');setError('');setNotice('');
-  }
-
-  async function authenticate(action:SignInStep,password=''){
-    if(busy)return;
-    setError('');setNotice('');setBusy(true);
-    const address=email.trim();
-    try{
-      if(action==='email'){
-        const {error}=await supabase.auth.signInWithOtp({
-          email:address,options:{shouldCreateUser:false,emailRedirectTo:location.origin}
-        });
-        if(error)setError(error.status===429?'Please wait before requesting another email.':'Could not send the sign-in email. Check the address and try again.');
-        else{
-          show('code');
-          if(step==='code'){setNotice('Use the latest email. Allow a minute between requests.');codeField.current?.focus();}
-        }
-      }else if(action==='code'){
-        const credential=emailSignIn(code,address,supabaseUrl);
-        if(!credential){
-          setError('Paste the original sign-in link from your email or enter a valid code.');
-          codeField.current?.select();
-          return;
-        }
-        const {error}=await supabase.auth.verifyOtp(credential);
-        if(error){
-          setError(error.status===429?'Too many attempts. Please wait and try again.':
-            error.code==='otp_expired'?'Invalid or expired code or link. Try again or request a new email.':'Could not verify the code or link. Try again.');
-          codeField.current?.focus();
-          codeField.current?.select();
-        }
-      }else{
-        const {error}=await supabase.auth.signInWithPassword({email:address,password});
-        if(error)setError(error.message);
-      }
-    }catch{setError('Unable to sign in. Try again.');}finally{setBusy(false);}
-  }
-
-  return <main className="auth"><div className="signin"><Brand/><h1>{step==='code'?'Check your email':'Sign in'}</h1>
-    <form onSubmit={e=>{
-      e.preventDefault();
-      void authenticate(step,String(new FormData(e.currentTarget).get('password')??''));
+  const [magic,setMagic]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  return <main className="auth"><div className="signin"><Brand/><h1>Sign in</h1>
+    <form onSubmit={async e=>{
+      e.preventDefault();setMessage('');setBusy(true);
+      const f=new FormData(e.currentTarget),email=String(f.get('email')).trim();
+      try{
+        const {error}=magic?await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin}}):
+          await supabase.auth.signInWithPassword({email,password:String(f.get('password'))});
+        if(error)setMessage(error.message);else if(magic)setMessage('Check your email for a sign-in link.');
+      }catch{setMessage('Unable to sign in. Try again.');}finally{setBusy(false);}
     }}>
-      {step==='code'?<>
-        <p id="code-help">Open the link sent to <strong>{email}</strong> or copy its address and paste it here.</p>
-        <label>One-time code or link<input ref={codeField} name="code" type={code.length>20?'password':'text'} autoFocus required readOnly={busy}
-          aria-describedby="code-help" autoComplete="one-time-code" spellCheck={false} autoCapitalize="none"
-          maxLength={4096} value={code} onChange={e=>{setCode(e.target.value);setError('');}}/></label>
-      </>:<label>Email address<input ref={emailField} type="email" name="email" required readOnly={busy}
-        autoComplete="email" value={email} onChange={e=>{setEmail(e.target.value);setError('');}}/></label>}
-      {step==='password'&&<label>Password<input type="password" name="password" required readOnly={busy} autoComplete="current-password"/></label>}
-      {error&&<p role="alert">{error}</p>}
-      {notice&&<p role="status">{notice}</p>}
-      <button disabled={busy} className="primary">{busy?'Please wait…':step==='email'?'Send sign-in email':'Sign in'}</button>
+      <label>Email address<input type="email" name="email" required autoComplete="email"/></label>
+      {!magic&&<label>Password<input type="password" name="password" required autoComplete="current-password"/></label>}
+      {message&&<p role="status">{message}</p>}
+      <button disabled={busy} className="primary">{busy?'Please wait…':magic?'Send sign-in link':'Sign in'}</button>
     </form>
-    {step==='email'&&<button className="plain" disabled={busy} onClick={()=>{if(emailField.current?.reportValidity())show('code');}}>I already have a code or link</button>}
-    {step==='code'&&<div className="tools">
-      <button className="plain" disabled={busy} onClick={()=>void authenticate('email')}>Resend email</button>
-      <button className="plain" disabled={busy} onClick={()=>show('email')}>Change email</button>
-    </div>}
-    <button className="plain" disabled={busy} onClick={()=>show(step==='password'?'email':'password')}>
-      {step==='password'?'Use email code or link':'Use password'}
-    </button>
+    <button className="plain" onClick={()=>{setMagic(!magic);setMessage('');}}>{magic?'Use password':'Sign in with an email link'}</button>
   </div></main>;
 }
