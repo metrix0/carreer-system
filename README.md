@@ -24,3 +24,9 @@ npm run dev
 Open [localhost:3000](http://localhost:3000). Before publishing, run `npm run typecheck`, `npm test` and `npm run build`.
 
 Next.js exports the dashboard to `out/`. Vercel deploys from Git. See the [database schema](supabase/schema.sql) and [migrations](supabase/migrations/).
+
+### Sign-in email
+
+In Supabase Auth → Email Templates → Magic link or OTP, use [the sign-in template](supabase/templates/magic-link.html) to send both a one-time code and a link to existing users. Vercel deployments do not update this setting. If the editor is locked, check [Supabase’s email sender requirements](https://supabase.com/docs/guides/auth/auth-email-templates#editing-email-templates).
+
+After building, run `node tests/signin.smoke.cjs` with Chromium installed or `CHROMIUM_PATH` set. It tests sign-in with simulated responses and sends no email.

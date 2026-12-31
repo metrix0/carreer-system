@@ -150,23 +150,72 @@ function Workspace(){
   </>;
 }
 
+type SignInStep = 'password' | 'email' | 'code';
+
 function SignIn(){
-  const [magic,setMagic]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
-  return <main className="auth"><div className="signin"><Brand/><h1>Sign in</h1>
-    <form onSubmit={async e=>{
-      e.preventDefault();setMessage('');setBusy(true);
-      const f=new FormData(e.currentTarget),email=String(f.get('email')).trim();
-      try{
-        const {error}=magic?await supabase.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin}}):
-          await supabase.auth.signInWithPassword({email,password:String(f.get('password'))});
-        if(error)setMessage(error.message);else if(magic)setMessage('Check your email for a sign-in link.');
-      }catch{setMessage('Unable to sign in. Try again.');}finally{setBusy(false);}
+  const [step,setStep]=useState<SignInStep>('password');
+  const [email,setEmail]=useState(''),[code,setCode]=useState('');
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const emailField=useRef<HTMLInputElement>(null),codeField=useRef<HTMLInputElement>(null);
+
+  function show(next:SignInStep){
+    setStep(next);setCode('');setError('');setNotice('');
+  }
+
+  async function authenticate(action:SignInStep,password=''){
+    if(busy)return;
+    setError('');setNotice('');setBusy(true);
+    const address=email.trim();
+    try{
+      if(action==='email'){
+        const {error}=await supabase.auth.signInWithOtp({
+          email:address,options:{shouldCreateUser:false,emailRedirectTo:location.origin}
+        });
+        if(error)setError(error.status===429?'Please wait before requesting another email.':'Could not send the sign-in email. Check the address and try again.');
+        else{
+          show('code');
+          if(step==='code'){setNotice('New email sent. Use the latest email to sign in.');codeField.current?.focus();}
+        }
+      }else if(action==='code'){
+        const {error}=await supabase.auth.verifyOtp({email:address,token:code,type:'email'});
+        if(error){
+          setError(error.status===429?'Too many attempts. Please wait and try again.':
+            error.code==='otp_expired'?'Invalid or expired code. Try again or request a new email.':'Could not verify the code. Try again.');
+          codeField.current?.focus();
+          codeField.current?.select();
+        }
+      }else{
+        const {error}=await supabase.auth.signInWithPassword({email:address,password});
+        if(error)setError(error.message);
+      }
+    }catch{setError('Unable to sign in. Try again.');}finally{setBusy(false);}
+  }
+
+  return <main className="auth"><div className="signin"><Brand/><h1>{step==='code'?'Check your email':'Sign in'}</h1>
+    <form onSubmit={e=>{
+      e.preventDefault();
+      void authenticate(step,String(new FormData(e.currentTarget).get('password')??''));
     }}>
-      <label>Email address<input type="email" name="email" required autoComplete="email"/></label>
-      {!magic&&<label>Password<input type="password" name="password" required autoComplete="current-password"/></label>}
-      {message&&<p role="status">{message}</p>}
-      <button disabled={busy} className="primary">{busy?'Please wait…':magic?'Send sign-in link':'Sign in'}</button>
+      {step==='code'?<>
+        <p id="code-help">Open the sign-in link sent to <strong>{email}</strong>. If the email includes a code, you can enter it here instead.</p>
+        <label>One-time code<input ref={codeField} name="code" type="text" autoFocus required readOnly={busy}
+          aria-describedby="code-help" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}"
+          title="Enter the 6 to 10 digits from your email" value={code}
+          onChange={e=>{setCode(e.target.value.replace(/[\s-]/g,''));setError('');}}/></label>
+      </>:<label>Email address<input ref={emailField} type="email" name="email" required readOnly={busy}
+        autoComplete="email" value={email} onChange={e=>{setEmail(e.target.value);setError('');}}/></label>}
+      {step==='password'&&<label>Password<input type="password" name="password" required readOnly={busy} autoComplete="current-password"/></label>}
+      {error&&<p role="alert">{error}</p>}
+      {notice&&<p role="status">{notice}</p>}
+      <button disabled={busy} className="primary">{busy?'Please wait…':step==='code'?'Verify code':step==='email'?'Send sign-in email':'Sign in'}</button>
     </form>
-    <button className="plain" onClick={()=>{setMagic(!magic);setMessage('');}}>{magic?'Use password':'Sign in with an email link'}</button>
+    {step==='email'&&<button className="plain" disabled={busy} onClick={()=>{if(emailField.current?.reportValidity())show('code');}}>I already have a code</button>}
+    {step==='code'&&<div className="tools">
+      <button className="plain" disabled={busy} onClick={()=>void authenticate('email')}>Resend email</button>
+      <button className="plain" disabled={busy} onClick={()=>show('email')}>Change email</button>
+    </div>}
+    <button className="plain" disabled={busy} onClick={()=>show(step==='password'?'email':'password')}>
+      {step==='password'?'Use email code or link':'Use password'}
+    </button>
   </div></main>;
 }
