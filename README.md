@@ -2,8 +2,6 @@
 
 A private workspace for tracking job opportunities, applications and positive replies.
 
-[Dashboard](https://carreer.johnvitor.com/) · [Knowledge](https://carreer.johnvitor.com/knowledge) · [CV editor](https://carreer.johnvitor.com/cv)
-
 ## Recruiting tracker
 
 **Gather** and **Apply** share one row per job. **Followed up** links positive replies to that job. **Knowledge** stores search criteria, candidate facts and reusable answers.
@@ -12,9 +10,11 @@ A private workspace for tracking job opportunities, applications and positive re
 - [Tracker reference](docs/tracker.md) — Supabase records, claims and portal sessions
 - [CV customization](server/cv/README.md) · [Generating a CV during Apply](server/cv/APPLY.md)
 
+**Fictional example.** Add a Software Engineer posting at Example Studio in Gather. Record an application to that posting in Apply. If the team replies with an interview invitation, link that reply to the same record in Followed Up.
+
 ## Development
 
-Use Node.js 22.20 or compatible for the full test suite. Local development uses the configured [Supabase project](lib/supabase.ts) by default. To use a test project, copy [.env.example](.env.example) to `.env.local` and set its URL and publishable key. Keep privileged keys out of the client.
+Use Node.js 22.20 or compatible. Before starting local development, copy [.env.example](.env.example) to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for a dedicated test Supabase project. Use fictional job and candidate records.
 
 ```sh
 npm ci
