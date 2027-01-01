@@ -15,10 +15,10 @@ const groups = {
   education:['education','education_history'],
   answers:['application_writing','declarations'],
   documents:['source_documents','document_title','schema_version','updated_on'],
-  other:[],identity:[]
+  other:['cv_overrides'],identity:[]
 };
 export type Group=keyof typeof groups;
-export type KnowledgeSection={group:Group;key:string;title:string;value:KnowledgeValue};
+export type KnowledgeSection={group:Group;key:string;title:string;value:KnowledgeValue;source?:'cv'};
 const payKeys=['minimum_brl_monthly','desired_brl_monthly'];
 export function isRecord(value: KnowledgeValue):value is Record<string,KnowledgeValue>{
   return !!value&&typeof value==='object'&&!Array.isArray(value);
@@ -27,7 +27,7 @@ export function isRecord(value: KnowledgeValue):value is Record<string,Knowledge
 export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSection[]{
   const doc=group==='identity'?data.identity:data.knowledge;
   const known=Object.values(groups).flat();
-  const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)):groups[group];
+  const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)):groups[group].filter(key=>key!=='cv_overrides');
   const sections:KnowledgeSection[]=[];
   for(const key of keys){
     if(!Object.hasOwn(doc,key)&&key!=='gather_prerequisites')continue;
@@ -48,6 +48,7 @@ export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSectio
 
 // Compensation is shown in two places. Keep the other half intact on either edit.
 export function fieldChange(data:CandidateKnowledge,section:KnowledgeSection){
+  if(section.source==='cv')throw Error('Edit CV entries in the CV editor');
   const {group,key,value}=section;
   const identity=group==='identity';
   const doc=identity?data.identity:data.knowledge;

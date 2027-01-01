@@ -66,3 +66,8 @@
  .k-edit{padding:12px}
  .k-heading h1{font-size:20px}
 }
+.k-cv-card{border-color:#c6d3f6;background:#fbfcff}
+.k-cv-card summary{padding-right:100px}
+.k-cv-badge{font-size:10px;color:#3655b8;background:#e6edff;border:1px solid #d1dcfb;border-radius:5px;padding:1px 6px;font-weight:700;letter-spacing:.02em}
+.k-cv-link{display:flex;align-items:center;border:1px solid #d8e1f7;border-radius:6px;background:white}
+.k-cv-notice{display:flex;align-items:center;justify-content:space-between;padding:12px;color:var(--muted);font-size:13px}

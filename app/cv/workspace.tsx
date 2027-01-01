@@ -1,33 +1,34 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, FileLock2, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { applicationContext } from './profile';
-import { draftFrom, type Draft } from './draft';
+import { cvProfiles, cvOverrides } from './knowledge';
 import Preview from './preview';
 import styles from './cv.module.css';
 
 type State = { status: 'loading' | 'signedOut' | 'denied' | 'error' } |
-  { status: 'ready'; profile: {en: Draft; pt: Draft} };
+  { status: 'ready'; snapshot: ReturnType<typeof cvProfiles> };
 
 export default function CvWorkspace() {
   const context = applicationContext(useSearchParams().getAll('application_id'));
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const generation=useRef(0);
 
   useEffect(() => {
     let controller: AbortController | undefined;
     async function load(signal: AbortSignal) {
       try {
-        const { data, error, status } = await supabase.rpc('get_cv_editor_languages').abortSignal(signal);
+        const { data, error, status } = await supabase.rpc('get_cv_knowledge').abortSignal(signal);
         if (signal.aborted) return;
         if (error) {
           const denied = status === 401 || status === 403 || error.code === '42501';
           setState({ status: denied ? 'denied' : 'error' });
         } else {
-          setState({ status: 'ready', profile: {en: draftFrom(data), pt: draftFrom(data, 'pt')} });
+          setState({ status: 'ready', snapshot: cvProfiles(data) });
         }
       } catch {
         if (!signal.aborted) setState({ status: 'error' });
@@ -41,6 +42,7 @@ export default function CvWorkspace() {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session && currentUser === session.user.id) return;
       currentUser = session?.user.id;
+      generation.current++;
       window.clearTimeout(timer);
       controller?.abort();
       if (!session) {
@@ -53,6 +55,7 @@ export default function CvWorkspace() {
       timer = window.setTimeout(() => void load(signal), 0);
     });
     return () => {
+      generation.current++;
       data.subscription.unsubscribe();
       window.clearTimeout(timer);
       controller?.abort();
@@ -65,7 +68,17 @@ export default function CvWorkspace() {
   }
 
   if (state.status === 'ready') {
-    return <Preview profile={state.profile} context={context}/>;
+    return <Preview snapshot={state.snapshot} context={context} save={async drafts=>{
+      const started=generation.current;
+      const {data,error}=await supabase.rpc('save_cv_knowledge',{
+        p_expected:state.snapshot.expected,p_overrides:cvOverrides(state.snapshot.base,drafts),
+      });
+      if(started!==generation.current)throw Error('session');
+      if(error||!data)throw Error(error?.code==='40001'?'conflict':'save');
+      const snapshot=cvProfiles(data);
+      setState({status:'ready',snapshot});
+      return snapshot.profile;
+    }}/>;
   }
   const loading = state.status === 'loading';
   const message = {

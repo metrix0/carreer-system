@@ -207,3 +207,11 @@ html:has(.page) { scrollbar-gutter: auto; }
   .choose { padding: 5px; }
 }
 @media print { .page { display: none; } }
+.savePanel{padding:13px 18px;background:#f6f8ff;border-bottom:1px solid var(--stroke);display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.savePanel>div{flex:1 1 180px}
+.savePanel p{font-size:11px;color:var(--soft);margin:3px 0}
+.page .savePanel .saveButton{background:#3056d5;color:white;padding:0 12px;font-weight:600}
+.savePanel a{color:var(--blue);font-size:12px;margin-left:auto}
+.savePanel [role=status]{color:#08744f}
+.savePanel [role=alert]{color:#a8293c;flex-basis:100%}
+.editorFieldset{border:0;padding:0;margin:0;min-inline-size:0}
