@@ -140,13 +140,13 @@ export default function Preview({ snapshot, context, save }: Props) {
         {pt ? ' Exibindo o perfil geral.' : ' Showing the general profile.'}
       </div>}
       <div className={s.savePanel}>
-        <div><strong>{pt?'Dados do CV':'CV knowledge'}</strong><p>{pt?'Alterações atualizam o Knowledge. Remover um item só o oculta deste CV.':'Edits update the shared Knowledge. Removing a row only hides it from this CV.'}</p></div>
+        <div><strong>{pt?'Dados do CV':'CV knowledge'}</strong><p id="cv-knowledge-source">{pt ? 'Os campos marcados vêm do Knowledge. Salvar atualiza esses dados no Knowledge. Remover um item só o oculta do CV.' : 'Marked fields come from Knowledge. Saving updates those values in Knowledge. Removing a row hides it from the CV.'}</p></div>
         <button className={s.saveButton} disabled={!contentDirty||saving} onClick={()=>void saveContent()}>{saving?(pt?'Salvando…':'Saving…'):(pt?'Salvar conteúdo':'Save content')}</button>
         <a href="/knowledge">{pt?'Ver Knowledge':'View Knowledge'} ↗</a>
         {saved&&<span role="status">{pt?'Salvo no Knowledge.':'Saved to Knowledge.'}</span>}
         {saveError&&<span role="alert">{saveError==='conflict'?(pt?'Dados alterados em outra aba. Copie suas alterações antes de recarregar.':'Changed elsewhere. Copy your edits before reloading.'):(pt?'Não foi possível salvar. Tente novamente.':'Could not save. Try again.')}</span>}
       </div>
-      <fieldset disabled={saving} className={s.editorFieldset}><Editor draft={draft} change={change} jump={section => jump(`[data-cv-section="${section}"]`)}/></fieldset>
+      <fieldset disabled={saving} className={s.editorFieldset}><Editor draft={draft} saved={profile[locale]} change={change} jump={section => jump(`[data-cv-section="${section}"]`)}/></fieldset>
     </aside>
     <Document draft={draft} zoom={zoom}/>
   </div>;

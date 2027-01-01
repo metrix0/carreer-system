@@ -30,7 +30,7 @@ html:has(.page) { scrollbar-gutter: auto; }
 .languages button[aria-pressed=true] { background: white; color: var(--blue); box-shadow: 0 1px 4px #182c5021; }
 .format { display: flex; align-items: center; }
 .format label { margin-right: auto; }
-.format span { font-size: 11px; font-weight: 400; color: var(--soft); margin-right: 6px; }
+.format > span { font-size: 11px; font-weight: 400; color: var(--soft); margin-right: 6px; }
 .format button { padding: 0 6px; min-height: 24px; }
 .tools, .zoom, .pages { gap: 0; font-variant-numeric: tabular-nums; }
 .pages { border-left: 1px solid var(--stroke); padding-left: 12px; }
@@ -55,6 +55,10 @@ html:has(.page) { scrollbar-gutter: auto; }
 .fields { padding: 14px 18px 18px; }
 .pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .field, .highlights { display: grid; gap: 4px; min-width: 0; color: #506079; font-size: 11.5px; font-weight: 600; }
+.fieldLabel { display: flex; align-items: center; flex-wrap: wrap; column-gap: 6px; row-gap: 3px; }
+.knowledgeBadge { display: inline-flex; align-items: center; gap: 3px; color: #3655a3; background: #e8eefc; border-radius: 4px; padding: 1px 4px; font-size: 10px; line-height: 1.4; font-weight: 600; white-space: nowrap; }
+.knowledgeBadge svg, .skillSource { flex: none; }
+.skillSource { color: #3655a3; }
 .page input, .page textarea { scroll-margin: 56px 0 12px; }
 .field input, .field textarea, .category, .line textarea {
   border: 1px solid #d6deea; width: 100%; border-radius: 7px; padding: 6px 9px; color: #1a2d46; font: 400 13px/1.45 "Segoe UI",Arial,sans-serif;
