@@ -44,7 +44,7 @@ export default function Preview({ snapshot, context, save }: Props) {
       const next=(code:Locale)=>({...updated[code],photo:current[code].photo,flag:current[code].flag,footer:current[code].footer});
       setHistories({en:{stack:[next('en')],index:0},pt:{stack:[next('pt')],index:0}});
       setSaved('saved');
-    }catch(error){setSaveError(error instanceof Error?error.message:'save');}
+    }catch(error){setSaveError(error instanceof Error&&error.message==='conflict'?'conflict':'save');}
     finally{setSaving(false);}
   }
   function setVersions(next: Versions | ((previous: Versions) => Versions)) {
@@ -140,11 +140,11 @@ export default function Preview({ snapshot, context, save }: Props) {
         {pt ? ' Exibindo o perfil geral.' : ' Showing the general profile.'}
       </div>}
       <div className={s.savePanel}>
-        <div><strong>{pt?'Dados do CV':'CV knowledge'}</strong><p>{pt?'Alterações de conteúdo são salvas no Knowledge. A foto permanece local.':'Content edits save to Knowledge. Photo and layout edits stay local.'}</p></div>
+        <div><strong>{pt?'Dados do CV':'CV knowledge'}</strong><p>{pt?'Alterações atualizam o Knowledge. Remover um item só o oculta deste CV.':'Edits update the shared Knowledge. Removing a row only hides it from this CV.'}</p></div>
         <button className={s.saveButton} disabled={!contentDirty||saving} onClick={()=>void saveContent()}>{saving?(pt?'Salvando…':'Saving…'):(pt?'Salvar conteúdo':'Save content')}</button>
         <a href="/knowledge">{pt?'Ver Knowledge':'View Knowledge'} ↗</a>
         {saved&&<span role="status">{pt?'Salvo no Knowledge.':'Saved to Knowledge.'}</span>}
-        {saveError&&<span role="alert">{saveError==='conflict'?(pt?'Dados alterados em outra aba. Copie suas alterações antes de recarregar.':'Changed elsewhere. Copy your edits before reloading.'):saveError==='conflicting-languages'?'Save changes to shared lists and fields in one language at a time.':saveError==='invalid-grade'?'Enter a grade between 0 and 10.':(pt?'Não foi possível salvar. Tente novamente.':'Could not save. Try again.')}</span>}
+        {saveError&&<span role="alert">{saveError==='conflict'?(pt?'Dados alterados em outra aba. Copie suas alterações antes de recarregar.':'Changed elsewhere. Copy your edits before reloading.'):(pt?'Não foi possível salvar. Tente novamente.':'Could not save. Try again.')}</span>}
       </div>
       <fieldset disabled={saving} className={s.editorFieldset}><Editor draft={draft} change={change} jump={history => jump(`[data-history="${history}"]`)}/></fieldset>
     </aside>

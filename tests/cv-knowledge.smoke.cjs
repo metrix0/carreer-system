@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const origin='https://dashboard.example.org';
 const stamp='2027-01-01T12:00:00Z';
 const session={access_token:'example.token.test',refresh_token:'fake',user:{id:'owner'},expires_at:Math.floor(Date.now()/1000)+7200,token_type:'bearer'};
-const knowledge={candidate:'Synthetic Candidate',headline:{en:'Engineer',pt_br:'Engenheiro'},background:{en:'Original summary',pt_br:'Resumo original'},education_history:[{course:'Computer science',institution:'Example University',period:'2023–2027'}],skills:{frontend:['React','CSS']},eligibility:{remote:true},compensation:{targets_gross_monthly:{clt_brl:[5000,7000]},undisclosed_salary:'Allowed'}};
+const knowledge={candidate:'Synthetic Candidate',background:{en:'Original summary',headline:'Engineer'},education_history:[{course:'Computer science',institution:'Example University',period:'2023–2027'}],skills:{frontend:['React','CSS']},eligibility:{remote:true},compensation:{targets_gross_monthly:{clt_brl:[5000,7000]},undisclosed_salary:'Allowed'}};
 async function check(browser,width){
   const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
   const page=await context.newPage();page.setDefaultTimeout(7000);
@@ -20,14 +20,14 @@ async function check(browser,width){
       return route.fulfill({path});
     }
     const rpc=url.pathname.split('/').pop();
-    if(rpc==='get_cv_canonical')return route.fulfill({json:{knowledge:current,revision,updated_at:stamp}});
+    if(rpc==='get_cv_source')return route.fulfill({json:{source:current,revision,updated_at:stamp}});
     if(rpc==='get_candidate_knowledge')return route.fulfill({json:{updated_at:stamp,knowledge:current,identity:{secret:'Private identity'},identity_updated_at:null}});
-    if(rpc==='save_cv_canonical'){
+    if(rpc==='save_cv_source'){
       const payload=request.postDataJSON();
       assert.equal(payload.p_expected,revision);
-      assert.deepEqual(payload.p_changes.background,{en:'New synthetic CV summary',pt_br:'Resumo original'});
+      assert.deepEqual(payload.p_changes.background,{en:'New synthetic CV summary',headline:'Engineer'});
       current={...current,...payload.p_changes};revision='two';
-      return route.fulfill({json:{knowledge:current,revision,updated_at:stamp}});
+      return route.fulfill({json:{source:current,revision,updated_at:stamp}});
     }
     if(rpc==='save_knowledge_field'){
       const payload=request.postDataJSON();
@@ -47,9 +47,9 @@ async function check(browser,width){
   const card=page.locator('.k-card').filter({has:page.getByRole('button',{name:'Edit Professional summary'})});
   await card.locator('summary').click();
   await card.getByText('Original summary',{exact:true}).waitFor();
-  assert.equal(await card.getByText('CV',{exact:true}).count(),1);
+  assert.equal(await card.getByText('CV',{exact:true}).count(),2);
   assert.equal(await page.getByText('CV profile & wording').count(),0);
-  assert.equal(await page.getByRole('button',{name:'Edit Headline'}).count(),1);
+  assert.equal(await page.getByRole('button',{name:'Edit Headline'}).count(),0);
   assert.equal(await page.getByText('Synthetic Candidate',{exact:true}).count(),1);
   await page.screenshot({path:'test-results/knowledge-cv-'+width+'.png'});
   await page.getByRole('link',{name:'CV editor'}).click();
@@ -61,7 +61,7 @@ async function check(browser,width){
   await page.locator('#cv-summary').waitFor();
   assert.equal(await page.locator('#cv-summary').inputValue(),'New synthetic CV summary');
   await page.getByRole('button',{name:'PT',exact:true}).click();
-  assert.equal(await page.locator('#cv-summary').inputValue(),'Resumo original');
+  assert.equal(await page.locator('#cv-summary').inputValue(),'New synthetic CV summary');
   await page.getByRole('button',{name:'EN',exact:true}).click();
   await page.screenshot({path:'test-results/cv-save-'+width+'.png'});
   await page.goto(origin+'/knowledge');
@@ -69,7 +69,7 @@ async function check(browser,width){
   await page.locator('.k-card').getByText('New synthetic CV summary',{exact:true}).waitFor();
   assert.equal(await page.locator('.k-card').count(),1);
   await page.getByRole('button',{name:'Edit Professional summary'}).click();
-  await page.getByRole('textbox',{name:'English',exact:true}).fill('Knowledge edited summary');
+  await page.getByRole('textbox',{name:'Summary',exact:true}).fill('Knowledge edited summary');
   await page.getByRole('button',{name:'Save changes'}).click();
   await page.getByText('Professional summary saved.').waitFor();
   await page.getByRole('link',{name:'CV editor'}).click();
@@ -79,4 +79,5 @@ async function check(browser,width){
   assert.deepEqual(errors,[]);
   await context.close();
 }
-(async()=>{fs.mkdirSync('test-results',{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']});try{for(const width of [1280,390])await check(browser,width);console.log('CV knowledge smoke passed at desktop and mobile widths');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{fs.mkdirSync('test-results',{recursive:true});for(const width of [1280,390]){const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--single-process','--no-zygote']});try{await check(browser,width);console.log('CV Knowledge smoke passed at '+width+'px');}finally{await browser.close();}}})().catch(e=>{console.error(e);process.exitCode=1});
+

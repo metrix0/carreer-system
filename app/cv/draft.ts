@@ -44,26 +44,19 @@ export function draftFrom(value: unknown, locale: Locale = 'en') {
     photo: site.startsWith('https://') ? new URL('/img/me.webp', site).href : '',
     flag: /^(BR|Brazil|Brasil)$/i.test(text(raw.country)),
     summary: base.summary,
-    languages: /^(?:fluente|fluent)\b/i.test(text(raw.english)) || fluent.test(base.summary) ? (pt ? 'Inglês fluente' : 'Fluent English') : '',
+    languages: text(raw.english) || (fluent.test(base.summary) ? (pt ? 'Inglês fluente' : 'Fluent English') : ''),
     grade: average ? (pt ? 'Média: ' + average.replace('.', ',') : 'Average: ' + average) + '/10' : '',
     groups: categories.map(([key, label], i) => ({ label: pt ? portuguese[i] : label, items: [...new Set(strings(groups[key]))] })),
-    education: base.education,
+    education: base.education as (typeof base.education[number]&{ref?:string})[],
     experience: base.experience.map(({role, employer, period, responsibilities}) => ({
       role, employer, period, details: responsibilities.join('\n'),
-    })),
+    })) as {role:string;employer:string;period:string;details:string;ref?:string}[],
     projects: (Array.isArray(projects) ? projects : []).map(record).map(p => ({
       name: text(p.name), description: text(p.description), url: text(p.url),
       details: strings(p.responsibilities).join('\n'), stack: strings(p.stack).join(', '),
-    })).filter(project => project.name),
+    })).filter(project => project.name) as {name:string;description:string;url:string;details:string;stack:string;ref?:string;metric?:string}[],
     footer: pt ? 'Mais projetos em' : 'More projects at',
   };
 }
 
-type BaseDraft = ReturnType<typeof draftFrom>;
-type Keyed<T> = T & {knowledgeId?: number};
-export type Draft = Omit<BaseDraft,'groups'|'education'|'experience'|'projects'> & {
-  groups: (BaseDraft['groups'][number] & {knowledgeKey?:string})[];
-  education: Keyed<BaseDraft['education'][number]>[];
-  experience: Keyed<BaseDraft['experience'][number]>[];
-  projects: (Keyed<BaseDraft['projects'][number]> & {metric?:string})[];
-};
+export type Draft = ReturnType<typeof draftFrom>;

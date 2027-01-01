@@ -1,38 +1,70 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cvProfiles,cvChanges} from '../app/cv/knowledge';
+import {cvProfiles,cvChanges,cvUsedPaths,fingerprint} from '../app/cv/knowledge';
 import {sectionsFor,fieldChange,type CandidateKnowledge} from '../lib/knowledge';
-const raw={revision:'revision',updated_at:'2027-01-01T12:00:00Z',knowledge:{
-  candidate:'Example',headline:{en:'Engineer',pt_br:'Engenheiro'},background:{en:'Original summary',pt_br:'Resumo original'},
-  contact:{phone:'123',recruitment_email:'example@example.org',extra:'Preserve'},languages:{english:'Fluente',spanish:'None'},
-  education:{average_self_reported_out_of_10:8.2,evidence:'Preserve'},
-  education_history:[{course:'Computação',course_en:'Computer Science',institution:'University',period:'2023–2027',evidence:'Keep'}],
-  employment_history:[{role:'Dev',role_en:'Developer',employer:'Example Co',responsibilities:['Original'],responsibilities_en:['English'],evidence:'Keep'}],
-  projects:[{name:'Demo',description:'Example',metrics:{confirmed:'Keep'}}],skills:{frontend:['React'],additional_recorded_experience:['Testing']}}};
-test('ordinary canonical edits work in both directions and preserve translations',()=>{
- const snapshot=cvProfiles(raw);const {profile}=snapshot;
- assert.equal(profile.en.summary,'Original summary');assert.equal(profile.pt.summary,'Resumo original');
- assert.equal(profile.en.languages,'Fluent English');
- const patch=cvChanges(snapshot,{...profile,en:{...profile.en,summary:'New summary',headline:'New headline',phone:'321'}});
- assert.deepEqual(patch,{headline:{en:'New headline',pt_br:'Engenheiro'},background:{en:'New summary',pt_br:'Resumo original'},contact:{phone:'321',recruitment_email:'example@example.org',extra:'Preserve'}});
- const updated=cvProfiles({...raw,knowledge:{...raw.knowledge,...patch}});
- assert.equal(updated.profile.en.summary,'New summary');assert.equal(updated.profile.pt.phone,'321');
- assert.deepEqual(cvChanges(snapshot,profile),{});
+const source={
+ candidate:'Example Candidate',contact:{phone:'123',recruitment_email:'test@example.invalid',linkedin:'https://example.invalid',private_note:'not CV'},
+ background:{en:'Canonical summary',headline:'Engineer'},location:{country:'Brazil'},
+ languages:{english:'Fluent English',spanish:'None'},education:{average_self_reported_out_of_10:8.2,average_scale:10,expected_graduation_year:2027},
+ education_history:[{cv_id:'degree',course:'Computer Science',institution:'University',period:'2023–27',status:'Studying'}],
+ employment_history:[{cv_id:'job',role:'Engineer',employer:'Company',period:'2025',responsibilities:['Built a test'],evidence:'Private proof'}],
+ projects:[{cv_id:'project',name:'Demo',description:'Example',responsibilities:['Built app'],stack:['React'],metrics:{current_candidate_confirmed:'1M transactions'}}],
+ skills:{frontend:['React','TypeScript'],backend:['Node.js'],evidence:{source:'Unrelated'}},
+ cv_usage:{translations:{pt:{'background.en':{hash:fingerprint('Canonical summary'),value:'Resumo canônico'}}}},
+};
+const input=(s=source)=>({source:s,updated_at:'2027-01-01T00:00:00Z',revision:'revision'});
+const snapshot=cvProfiles(input());
+test('CV projects only canonical fields; translation is tied to source value',()=>{
+ assert.equal(snapshot.profile.en.summary,'Canonical summary');assert.equal(snapshot.profile.pt.summary,'Resumo canônico');
+ assert.equal(snapshot.profile.en.projects[0].metric,'1M transactions');
+ const next=cvProfiles(input({...source,background:{...source.background,en:'Knowledge edit'}}));
+ assert.equal(next.profile.en.summary,'Knowledge edit');assert.equal(next.profile.pt.summary,'Knowledge edit');
+ assert.equal(next.profile.en.experience[0].ref,'job');
+ assert.doesNotMatch(JSON.stringify(next.profile),/Private proof|Unrelated|private_note/);
 });
-test('shared records preserve metadata; hiding a CV row does not delete Knowledge',()=>{
- const snapshot=cvProfiles(raw),{profile}=snapshot;
- const patch=cvChanges(snapshot,{...profile,en:{...profile.en,experience:[{...profile.en.experience[0],details:'Updated English'}],projects:[]}});
- assert.deepEqual(patch.employment_history,[{...raw.knowledge.employment_history[0],responsibilities_en:['Updated English']}]);
- assert.deepEqual(patch.projects,[{...raw.knowledge.projects[0],include_in_cv:false}]);
- const result=cvProfiles({...raw,knowledge:{...raw.knowledge,...patch}});
- assert.equal(result.profile.pt.experience[0].details,'Original');assert.equal(result.profile.en.projects.length,0);
+test('CV edit changes same canonical facts, no copied CV override',()=>{
+ const drafts=structuredClone(snapshot.profile);drafts.en.summary='Edit from CV';drafts.en.name='New Name';
+ drafts.en.experience[0].role='Senior engineer';
+ const change=cvChanges(snapshot,drafts);
+ assert.deepEqual(change.background,{en:'Edit from CV',headline:'Engineer'});assert.equal(change.candidate,'New Name');
+ assert.equal((change.employment_history as typeof source.employment_history)[0].evidence,'Private proof');
+ assert.equal((change.employment_history as typeof source.employment_history)[0].role,'Senior engineer');
+ assert.ok(!('cv_overrides' in change));
+ const next=cvProfiles(input({...source,...change} as typeof source));
+ assert.equal(next.profile.pt.name,'New Name');assert.equal(next.profile.pt.summary,'Edit from CV');
 });
-test('ordinary cards carry CV badges, no separate CV-only sections',()=>{
- const data:CandidateKnowledge={knowledge:raw.knowledge,identity:{},updated_at:raw.updated_at,identity_updated_at:null};
- const sections=sectionsFor(data,'profile');
- assert.deepEqual(sections.map(s=>s.key),['candidate','contact','headline','background']);
- assert.ok(sections.every(s=>s.cvLinked));
- const summary=sections.find(s=>s.key==='background')!;
- const change=fieldChange(data,{...summary,value:{en:'Edited in Knowledge',pt_br:'Resumo original'}});
- assert.equal(cvProfiles({...raw,knowledge:{...raw.knowledge,background:change.p_replacement[0]}}).profile.en.summary,'Edited in Knowledge');
+test('CV omission/reorder stores refs without deleting candidate facts',()=>{
+ const drafts=structuredClone(snapshot.profile);drafts.en.experience=[];drafts.en.phone='';
+ drafts.en.projects[0].description='New description';
+ const change=cvChanges(snapshot,drafts);
+ assert.ok(!('employment_history' in change));
+ assert.ok(!('contact' in change));assert.equal((change.projects as typeof source.projects)[0].metrics.current_candidate_confirmed,'1M transactions');
+ const next=cvProfiles(input({...source,...change} as typeof source));
+ assert.equal(next.profile.en.experience.length,0);assert.equal(next.profile.pt.experience.length,1);
+ assert.equal(next.profile.en.phone,'');assert.equal(next.profile.pt.phone,'123');
+});
+test('new CV rows and skills are added to Knowledge and reused, omitted existing facts preserved',()=>{
+ const drafts=structuredClone(snapshot.profile);
+ drafts.en.projects.push({name:'New project',description:'App',url:'',details:'Shipped',stack:'React'});
+ drafts.en.groups[0].items=['TypeScript','New library'];
+ const patch=cvChanges(snapshot,drafts);
+ const skills=patch.skills as typeof source.skills;
+ assert.deepEqual(skills.frontend,['React','TypeScript','New library']);
+ assert.equal((patch.projects as typeof source.projects).length,2);
+ const profile=cvProfiles(input({...source,...patch} as typeof source)).profile;
+ assert.deepEqual(profile.en.groups[0].items,['TypeScript','New library']);
+ assert.ok(profile.pt.groups[0].items.includes('React'));assert.equal(profile.en.projects.length,2);
+});
+test('CV tags identify actual source fields rather than creating second cards',()=>{
+ const used=cvUsedPaths(source);
+ for(const path of ['candidate','background.en','skills.frontend.0','employment_history.0.role','projects.0.metrics.current_candidate_confirmed','education.average_self_reported_out_of_10'])assert.ok(used.has(path),path);
+ for(const path of ['employment_history.0.evidence','contact.private_note','education.expected_graduation_year','languages.spanish'])assert.ok(!used.has(path),path);
+ const data:CandidateKnowledge={updated_at:'2027-01-01',identity_updated_at:null,identity:{},knowledge:source};
+ for(const group of ['profile','experience','gather','education','other'] as const)assert.ok(sectionsFor(data,group).every(s=>!s.key.startsWith('cv_')));
+ const bg=sectionsFor(data,'profile').find(s=>s.key==='background')!;
+ assert.deepEqual(fieldChange(data,{...bg,value:{...source.background,en:'New'}}).p_replacement,[{...source.background,en:'New'}]);
+});
+test('conflicting edits to one factual field are not silently chosen',()=>{
+ const drafts=structuredClone(snapshot.profile);drafts.en.name='One';drafts.pt.name='Two';
+ assert.throws(()=>cvChanges(snapshot,drafts),/conflict/);
 });

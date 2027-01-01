@@ -65,3 +65,4 @@ test('new salary bands and undisclosed salary policy appear only in Job preferen
   assert.equal(sectionsFor(current,'education').some(s=>s.key==='languages'),true);
   assert.deepEqual(fieldChange(current,{...pay,value:{targets_gross_monthly:{clt_brl:[6000,8000]},target_policy:'Preferences',undisclosed_salary:'Allowed'}}).p_replacement,[{targets_gross_monthly:{clt_brl:[6000,8000]},target_policy:'Preferences',undisclosed_salary:'Allowed',current_pay:10}]);
 });
+

@@ -39,7 +39,7 @@ export default function KnowledgeEditor({label,value,change,fixed}:Props){
     setKey('');
   }
   return <div className="k-tree">
-    {Object.entries(value).map(([k,item])=>{
+    {Object.entries(value).filter(([k])=>k!=='cv_id').map(([k,item])=>{
       const title=list?'Item '+(Number(k)+1):knowledgeLabel(k);
       return <div className="k-child" key={list?k+":"+value.length:k}>
         <div className="k-line"><strong>{title}</strong>

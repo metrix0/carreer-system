@@ -226,7 +226,7 @@ export default function Editor({draft: d, change, jump}: Props) {
           </div>
         </>}
       </Rows>
-      {field('languages',pt ? 'Proficiência em inglês' : 'English proficiency',2)}{field('grade',pt ? 'Média' : 'Grade')}
+      {field('languages',pt ? 'Idiomas' : 'Languages',2)}{field('grade',pt ? 'Média' : 'Grade')}
     </Section>
     <Section title={pt ? 'Experiência' : 'Experience'} icon={BriefcaseBusiness} onOpen={() => jump(true)} count={d.experience.length}>
       <Rows items={d.experience} noun="job" name={v => v.role} empty={{role:'',employer:'',period:'',details:''}} update={experience => change({experience})}>
@@ -249,7 +249,7 @@ export default function Editor({draft: d, change, jump}: Props) {
           </div>
           <Field label={pt ? 'Descrição' : 'Description'} rows={2} value={item.description} change={description => patch({description})}/>
           <Highlights text={item.details} change={details => patch({details})}/>
-          {item.metric!==undefined&&<Field label={pt?'Métricas confirmadas':'Confirmed metrics'} value={item.metric} change={metric=>patch({metric})}/>}
+          {item.metric&&<div className={s.field}>{pt?'Métrica do Knowledge':'Knowledge metric'}<span>{item.metric}</span></div>}
           <Field label={pt ? 'Tecnologias' : 'Stack'} value={item.stack} change={stack => patch({stack})}/>
         </>}
       </Rows>

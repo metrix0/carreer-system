@@ -22,7 +22,7 @@ export default function CvWorkspace() {
     let controller: AbortController | undefined;
     async function load(signal: AbortSignal) {
       try {
-        const { data, error, status } = await supabase.rpc('get_cv_canonical').abortSignal(signal);
+        const { data, error, status } = await supabase.rpc('get_cv_source').abortSignal(signal);
         if (signal.aborted) return;
         if (error) {
           const denied = status === 401 || status === 403 || error.code === '42501';
@@ -70,7 +70,7 @@ export default function CvWorkspace() {
   if (state.status === 'ready') {
     return <Preview snapshot={state.snapshot} context={context} save={async drafts=>{
       const started=generation.current;
-      const {data,error}=await supabase.rpc('save_cv_canonical',{
+      const {data,error}=await supabase.rpc('save_cv_source',{
         p_expected:state.snapshot.expected,p_changes:cvChanges(state.snapshot,drafts),
       });
       if(started!==generation.current)throw Error('session');
