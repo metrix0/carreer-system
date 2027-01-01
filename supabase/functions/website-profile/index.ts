@@ -1,6 +1,6 @@
 // Netlify reads only the public CV projection. No client-supplied query or database identifier.
 import postgres from "npm:postgres@3.4.7";
-import { publicProfile } from "../../lib/website-knowledge.mjs";
+import { publicProfile } from "../../../lib/website-knowledge.mjs";
 const expected = "32f3434b8b53367afca4cef0bc054389b82bfe359d7799d0b144f7bbbccbbe2f";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
   max: 1, prepare: false, idle_timeout: 12, connect_timeout: 4,
@@ -26,16 +26,19 @@ select jsonb_build_object(
  'contact',jsonb_build_object('github', k#>'{contact,github}','linkedin', k#>'{contact,linkedin}','recruitment_email',case when k#>>'{contact,recruitment_email}' ~* '^[a-z0-9._+-]+@johnvitor[.]com$' then k#>>'{contact,recruitment_email}' end,'portfolio',k#>'{contact,portfolio}'),
  'languages',jsonb_build_object('english',k#>'{languages,english}'),
  'location',jsonb_build_object('city',k#>'{location,city}','state',k#>'{location,state}','country',k#>'{location,country}'),
- 'employment_history',(select jsonb_agg(jsonb_build_object('cv_id',w->'cv_id','role',w->'role','employer',w->'employer','period',w->'period','responsibilities',w->'responsibilities')) from jsonb_array_elements(k->'employment_history') w where w->>'cv_id' in ('job-imenu','job-1','job-2','auin-fellowship')),
- 'education_history',(select jsonb_agg(jsonb_build_object('cv_id',w->'cv_id','institution',w->'institution','course',w->'course','period',w->'period')) from jsonb_array_elements(k->'education_history') w),
- 'skills',(select jsonb_object_agg(key,value) from jsonb_each(k->'skills') where key in ('frontend','backend','databases','tools_and_infrastructure','ai_and_llms','integrations','programming_languages')),
- 'cv_usage',jsonb_build_object('en',jsonb_build_object('skill_groups',k#>'{cv_usage,en,skill_groups}','row_order',k#>'{cv_usage,en,row_order}','hidden',k#>'{cv_usage,en,hidden}'),'pt',jsonb_build_object('skill_groups',k#>'{cv_usage,pt,skill_groups}','row_order',k#>'{cv_usage,pt,row_order}','hidden',k#>'{cv_usage,pt,hidden}'),'translations',(select jsonb_object_agg(l.key,(select jsonb_object_agg(t.key,t.value) from jsonb_each(l.value) t where t.key ~ '^(background[.]|skills[.]|education_history[.]|languages[.]english|employment_history[.](job-imenu|job-1|job-2|auin-fellowship)[.](role|employer|period|responsibilities)$)')) from jsonb_each(k#>'{cv_usage,translations}') l))
+ 'employment_history',(select coalesce(jsonb_agg(jsonb_build_object('role',w->'role','employer',w->'employer','period',w->'period','responsibilities',w->'responsibilities') order by pos),'[]'::jsonb) from jsonb_array_elements(coalesce(k->'employment_history','[]'::jsonb)) with ordinality as items(w,pos)),
+ 'education_history',(select coalesce(jsonb_agg(jsonb_build_object('institution',w->'institution','course',w->'course','period',w->'period') order by pos),'[]'::jsonb) from jsonb_array_elements(coalesce(k->'education_history','[]'::jsonb)) with ordinality as items(w,pos)),
+ 'projects',(select coalesce(jsonb_agg(jsonb_build_object('name',w->'name','description',w->'description','emoji',w->'emoji','url',w->'url','url_label',w->'url_label','source_url',w->'source_url','source_url_label',w->'source_url_label') order by pos),'[]'::jsonb) from jsonb_array_elements(coalesce(k->'projects','[]'::jsonb)) with ordinality as items(w,pos)),
+ 'skills',(select jsonb_object_agg(key,value) from jsonb_each(k->'skills') where key in ('frontend','backend','databases','tools_and_infrastructure','ai_and_llms','integrations','programming_languages','additional_recorded_experience')),
+ 'cv_usage',jsonb_build_object('limits',k#>'{cv_usage,limits}','translations',k#>'{cv_usage,translations}')
+
  ) as source from src
 `;
-    if(!row?.source?.background)throw Error("Unavailable");
-    const profile={en:publicProfile(row.source,"en"),pt:publicProfile(row.source,"pt")};
+    if(!row?.source?.background || !row?.source?.cv_usage?.limits?.website)throw Error("Unavailable");
+    const profile={en:publicProfile(row.source,"en"),pt:publicProfile(row.source,"pt"),cv:{en:publicProfile(row.source,"en",new Set(),"cv"),pt:publicProfile(row.source,"pt",new Set(),"cv")}};
     return Response.json(profile,{headers:{"cache-control":"no-store"}});
   }catch{
     return new Response(null,{status:503});
   }
 });
+

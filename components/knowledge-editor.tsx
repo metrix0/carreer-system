@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Plus,X} from 'lucide-react';
+import {Plus,X,ArrowUp,ArrowDown} from 'lucide-react';
 import {knowledgeLabel,type KnowledgeValue} from '@/lib/knowledge';
 
 const types=['Text','Number','Yes / No','List','Group','Not provided'];
@@ -26,7 +26,7 @@ export default function KnowledgeEditor({label,value,change,fixed}:Props){
   if(typeof value==='boolean')return <select aria-label={label} value={String(value)} onChange={e=>change(e.target.value==='true')}>
     <option value="true">Yes</option><option value="false">No</option>
   </select>;
-  if(typeof value==='number')return <input aria-label={label} type="number" step="any" required key={label} defaultValue={value}
+  if(typeof value==='number')return <input aria-label={label} type="number" step="any" required key={label} value={value}
     onChange={e=>{if(Number.isFinite(e.target.valueAsNumber))change(e.target.valueAsNumber);}}/>;
   if(typeof value==='string')return <textarea aria-label={label} rows={Math.min(10,Math.max(1,Math.ceil(value.length/75),value.split('\n').length))} value={value} onChange={e=>change(e.target.value)}/>;
   const list=Array.isArray(value);
@@ -43,12 +43,13 @@ export default function KnowledgeEditor({label,value,change,fixed}:Props){
       const title=list?'Item '+(Number(k)+1):knowledgeLabel(k);
       return <div className="k-child" key={list?k+":"+value.length:k}>
         <div className="k-line"><strong>{title}</strong>
+          {list&&!fixed&&<><button className="plain" type="button" aria-label={'Move '+title+' up'} disabled={Number(k)===0} onClick={()=>{const next=[...value];const i=Number(k);[next[i-1],next[i]]=[next[i],next[i-1]];change(next);}}><ArrowUp size={14}/></button><button className="plain" type="button" aria-label={'Move '+title+' down'} disabled={Number(k)===value.length-1} onClick={()=>{const next=[...value];const i=Number(k);[next[i+1],next[i]]=[next[i],next[i+1]];change(next);}}><ArrowDown size={14}/></button></>}
           {!fixed&&<button className="plain" type="button" title={'Remove '+title} aria-label={'Remove '+title} onClick={()=>{
             if(list)change(value.filter((_,i)=>i!==Number(k)));
             else change(Object.fromEntries(Object.entries(value).filter(([field])=>field!==k)));
           }}><X size={14}/></button>}
         </div>
-        <KnowledgeEditor label={title} value={item} change={next=>change(list?value.map((v,i)=>i===Number(k)?next:v):{...value,[k]:next})}/>
+        <KnowledgeEditor label={title} value={item} fixed={fixed} change={next=>change(list?value.map((v,i)=>i===Number(k)?next:v):{...value,[k]:next})}/>
       </div>;
     })}
     {!fixed&&<div className="k-add">
@@ -60,3 +61,4 @@ export default function KnowledgeEditor({label,value,change,fixed}:Props){
     </div>}
   </div>;
 }
+

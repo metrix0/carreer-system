@@ -23,20 +23,17 @@ begin
  assert result#>>'{source,background,en}'='Old';
  assert not (result->'source' ? 'source_documents');
  assert not (result->'source' ? 'compensation');
- result:=pg_temp.write_cv_source(revision,'{"background":{"en":"New"}}');
- assert result#>>'{source,background,en}'='New';
- assert not (result->'source' ? 'cv_overrides');
- assert not (result->'source' ? 'source_documents');
  begin
-   perform pg_temp.write_cv_source(revision,'{"background":{"en":"Stale"}}');
-   raise exception 'Stale update accepted';
- exception when serialization_failure then null;
- end;
- begin
-   perform pg_temp.write_cv_source(result->>'revision','{"compensation":{}}');
-   raise exception 'Unrelated write accepted';
+   perform pg_temp.write_cv_source(revision,'{"background":{"en":"New"}}');
+   raise exception 'Separate CV write accepted';
  exception when invalid_parameter_value then null;
  end;
+ assert pg_temp.read_cv_source()#>>'{source,background,en}'='Old';
+ assert (select jsonb_agg(item->>'role' order by pos) from private.cv_visible_rows(
+   '{"employment_history":[{"role":"New"},{"role":"Second"},{"role":"Third"}],"cv_usage":{"limits":{"cv":{"employment_history":2}}}}','employment_history'))='["New","Second"]'::jsonb;
+ assert private.cv_visible_skill_groups(
+   '{"skills":{"frontend":["New","Second","Third"]},"cv_usage":{"limits":{"cv":{"skills":{"frontend":2}}}}}')=
+   '[{"label":"Frontend","items":["New","Second"]}]'::jsonb;
  assert not has_function_privilege('anon','public.get_cv_source()','execute');
  assert not has_function_privilege('anon','public.save_cv_source(text,jsonb)','execute');
 end $$;
@@ -54,3 +51,4 @@ do $$ begin
  end;
 end $$;
 rollback;
+

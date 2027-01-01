@@ -5,13 +5,13 @@ export interface CandidateKnowledge {
  identity:Record<string,KnowledgeValue>;
  identity_updated_at:string|null;
 }
-export function knowledgeLabel(key:string){const labels:Record<string,string>={gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
+export function knowledgeLabel(key:string){const labels:Record<string,string>={cv_usage:'CV & website limits',employment_history:'Employment history',education_history:'Education history',limits:'Maximum items',cv:'CV',website:'Website',show_grade:'Show academic grade on CV',gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
  return Object.hasOwn(labels,key)?labels[key]:key.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());}
 
 const groups = {
   gather:['eligibility','availability','compensation','search_criteria','gather_prerequisites'],
   profile:['candidate','contact','location','background','compensation'],
-  experience:['experience','employment_history','skills','projects'],
+  experience:['experience','employment_history','skills','projects','cv_usage'],
   education:['education','education_history','languages'],
   answers:['application_writing','declarations'],
   documents:['source_documents','document_title','schema_version','updated_on'],
@@ -32,12 +32,13 @@ export function isRecord(value: KnowledgeValue):value is Record<string,Knowledge
 export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSection[]{
   const doc=group==='identity'?data.identity:data.knowledge;
   const known=Object.values(groups).flat();
-  const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)):groups[group].filter(key=>key!=='cv_overrides'&&key!=='cv_usage');
+  const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)):groups[group].filter(key=>key!=='cv_overrides');
   const sections:KnowledgeSection[]=[];
   for(const key of keys){
     if(!Object.hasOwn(doc,key))continue;
     let value:KnowledgeValue=doc[key];
     let title=knowledgeLabel(key);
+    if(key==='cv_usage'&&isRecord(value))value={limits:value.limits??{},show_grade:value.show_grade??false};
     if(key==='background'&&group==='profile'&&isRecord(value)&&Object.keys(value).length===1&&typeof value.en==='string')value=value.en;
     if(key==='compensation'&&group!=='identity'){
       const gather=group==='gather';
@@ -62,6 +63,12 @@ export function fieldChange(data:CandidateKnowledge,section:KnowledgeSection){
   const doc=identity?data.identity:data.knowledge;
   const original=doc[key];
   let next=value;
+  if(!identity&&key==='cv_usage'&&isRecord(original)&&isRecord(value)){
+    const limits=value.limits;
+    const valid=(v:KnowledgeValue):boolean=>isRecord(v)?Object.values(v).every(valid):typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1000;
+    if(!isRecord(limits)||!valid(limits)||typeof value.show_grade!=='boolean')throw Error('Invalid publication limits');
+    next={...original,...value};
+  }
   // Preserve the CV projection's canonical background.en storage while editing one summary.
   if(!identity&&key==='background'&&isRecord(original)&&typeof value==='string')next={...original,en:value};
   if(!identity&&key==='compensation'&&isRecord(original)&&isRecord(value)){
@@ -75,3 +82,4 @@ export function matchesSection(section:KnowledgeSection,query:string){
   return (section.title+' '+JSON.stringify(section.value)).replaceAll('_',' ').toLowerCase()
     .includes(query.trim().toLowerCase().replaceAll('_',' '));
 }
+

@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, FileLock2, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { applicationContext } from './profile';
-import { cvProfiles, cvChanges } from './knowledge';
+import { cvProfiles } from './knowledge';
 import Preview from './preview';
 import styles from './cv.module.css';
 
@@ -68,17 +68,7 @@ export default function CvWorkspace() {
   }
 
   if (state.status === 'ready') {
-    return <Preview snapshot={state.snapshot} context={context} save={async drafts=>{
-      const started=generation.current;
-      const {data,error}=await supabase.rpc('save_cv_source',{
-        p_expected:state.snapshot.expected,p_changes:cvChanges(state.snapshot,drafts),
-      });
-      if(started!==generation.current)throw Error('session');
-      if(error||!data)throw Error(error?.code==='40001'?'conflict':'save');
-      const snapshot=cvProfiles(data);
-      setState({status:'ready',snapshot});
-      return snapshot.profile;
-    }}/>;
+    return <Preview snapshot={state.snapshot} context={context}/>;
   }
   const loading = state.status === 'loading';
   const message = {
@@ -100,3 +90,4 @@ export default function CvWorkspace() {
     </section>
   );
 }
+
