@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {cvProfiles,cvUsedPaths} from '../app/cv/knowledge';
 import {publicProfile,websiteUsedPaths} from '../lib/website-knowledge.mjs';
 import {fingerprint} from '../lib/publication.mjs';
-import {sectionsFor,fieldChange,type CandidateKnowledge} from '../lib/knowledge';
+import {sectionsFor,fieldChange,type CandidateKnowledge,type KnowledgeValue} from '../lib/knowledge';
 const caps={employment_history:2,education_history:1,projects:1,summary:3,headline:2};
 const source={
  candidate:'Example Candidate',contact:{phone:'123',recruitment_email:'test@example.invalid',private_note:'not CV'},
@@ -60,4 +60,26 @@ test('summary limits, categories and per-entry translations do not depend on pun
  const pt=cvProfiles(input(revised)).profile.pt;assert.equal(pt.summary,'First\nparagraph\nSegundo\nThird');
  const updated={...revised,employment_history:[{...revised.employment_history[0],responsibilities:['New','Built a test']},...revised.employment_history.slice(1)]};
  assert.equal(cvProfiles(input(updated)).profile.pt.experience[0].details,'New\nTradução');
+});
+
+test('canonical dates render in both languages and tag their factual fields, including partial dates',()=>{
+ const dated={...source,employment_history:[
+  {role:'Engineer',employer:'Example',start_date:'2026-05-18',responsibilities:['One']},
+  {role:'Developer',employer:'Previous',start_date:'2021',end_date:'2023',responsibilities:['Two']},
+ ],education_history:[{course:'Science',institution:'School',start_date:'2023',end_date:'2027'}]};
+ const profile=cvProfiles(input(dated as unknown as typeof source)).profile;
+ assert.equal(profile.en.experience[0].period,'May 2026–Present');
+ assert.equal(profile.pt.experience[0].period,'Mai 2026–Atual');
+ assert.equal(profile.en.experience[1].period,'2021–2023');
+ assert.equal(profile.en.education[0].period,'2023–2027');
+ assert.equal(publicProfile(dated,'en').jobs[0][2],profile.en.experience[0].period);
+ assert.equal(publicProfile(dated,'pt').jobs[0][2],profile.pt.experience[0].period);
+ assert.deepEqual(publicProfile(dated,'en').education[0],['School','Science · 2023–2027']);
+ const marks=cvUsedPaths(dated as unknown as Record<string,KnowledgeValue>),website=websiteUsedPaths(dated);
+ for(const key of ['employment_history.0.start_date','education_history.0.start_date','education_history.0.end_date']){
+  assert(marks.has(key),key);assert(website.has(key),key);
+ }
+ assert(marks.has('employment_history.1.end_date'));assert(!marks.has('employment_history.0.period'));
+ const newer={...dated,employment_history:[{...dated.employment_history[0],start_date:'2025-01',end_date:'2026-06'}]};
+ assert.equal(publicProfile(newer,'en').jobs[0][2],'Jan 2025–Jun 2026');
 });

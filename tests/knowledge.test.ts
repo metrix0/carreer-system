@@ -2,7 +2,7 @@ import React from 'react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {fieldChange,sectionsFor,matchesSection,knowledgeLabel,formatSalaryRange,type CandidateKnowledge} from '../lib/knowledge';
+import {fieldChange,sectionsFor,matchesSection,knowledgeLabel,formatSalaryRange,type CandidateKnowledge,type KnowledgeValue} from '../lib/knowledge';
 import KnowledgeField from '../components/knowledge-value';
 test('knowledge renders new fields, nested arrays and explicit false, zero and missing values',()=>{
  const html=renderToStaticMarkup(React.createElement(KnowledgeField,{value:{future_field:'Visible future data',nested:[{answer:false,score:0,missing:null}],text:'first\\nsecond',link:'javascript:alert(1)'}}));
@@ -77,3 +77,14 @@ test('new salary bands and undisclosed salary policy appear only in Job preferen
   assert.deepEqual(fieldChange(current,{...pay,value:{targets_gross_monthly:{clt_brl:[6000,8000]},target_policy:'Preferences',undisclosed_salary:'Allowed'}}).p_replacement,[{targets_gross_monthly:{clt_brl:[6000,8000]},target_policy:'Preferences',undisclosed_salary:'Allowed',current_pay:10}]);
 });
 
+
+test('history writes accept canonical partial dates, reject legacy or impossible dates, and omit blank end dates',()=>{
+ const section={key:'employment_history',group:'experience' as const,title:'Employment history',value:[{employer:'Example',role:'Engineer',start_date:'2026-05-18',end_date:''}]};
+ assert.deepEqual(fieldChange(data,section).p_replacement,[[{employer:'Example',role:'Engineer',start_date:'2026-05-18'}]]);
+ for(const row of [{start_date:'2026-02-30'},{start_date:'2026-13'},{start_date:'2026',end_date:'2025'},{start_date:'2026',period:'2026–Present'},{start_date:'2026',documented_contract_end:'2027'}]){
+  assert.throws(()=>fieldChange(data,{...section,value:[row as unknown as Record<string,KnowledgeValue>]}));
+ }
+ assert.deepEqual(fieldChange(data,{...section,value:[{start_date:'2023',end_date:'2025-01'}]}).p_replacement,[[{start_date:'2023',end_date:'2025-01'}]]);
+ const html=renderToStaticMarkup(React.createElement(KnowledgeField,{path:'employment_history',value:section.value}));
+ assert.match(html,/Start date/);assert.ok(html.indexOf('Role')<html.indexOf('Start date'));
+});

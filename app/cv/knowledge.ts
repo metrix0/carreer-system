@@ -1,6 +1,6 @@
 import {draftFrom,type Draft,type Locale} from './draft';
 import type {KnowledgeValue} from '../../lib/knowledge';
-import {localized,publicationRows,publicationSkills,publicationText,translatedItems} from '../../lib/publication.mjs';
+import {localized,publicationRows,publicationSkills,publicationText,translatedItems,historyPeriod} from '../../lib/publication.mjs';
 
 type Value=KnowledgeValue;
 type Obj=Record<string,Value>;
@@ -36,6 +36,12 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
   projected[section]=publicationRows(source,'cv',section).map(({row,index})=>{
    const result:DraftRecord={};
    for(const key of rowFields[section]){
+    if(key==='period'){
+     const period=historyPeriod(source,locale,row);
+     for(const field of period.fields)mark(section+'.'+index+'.'+field,row[field]);
+     result.period=str(period.value);
+     continue;
+    }
     const value=row[key];mark(section+'.'+index+'.'+key,value);
     const translated=localized(source,locale,value);
     if(key==='responsibilities')result.details=list(translatedItems(source,locale,value)).join('\n');

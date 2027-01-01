@@ -1,3 +1,4 @@
+import {validHistoryDate} from './publication.mjs';
 export type KnowledgeValue = string | number | boolean | null | KnowledgeValue[] | {[key:string]:KnowledgeValue};
 export interface CandidateKnowledge {
  updated_at:string;
@@ -5,7 +6,7 @@ export interface CandidateKnowledge {
  identity:Record<string,KnowledgeValue>;
  identity_updated_at:string|null;
 }
-export function knowledgeLabel(key:string){const labels:Record<string,string>={cv_usage:'CV & website limits',employment_history:'Employment history',education_history:'Education history',limits:'Maximum items',cv:'CV',website:'Website',show_grade:'Show academic grade on CV',gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',summary:'Summary',public_label:'Public availability label',experience_summary:'Experience summary range',start:'Start (zero-based)',count:'Maximum items',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
+export function knowledgeLabel(key:string){const labels:Record<string,string>={cv_usage:'CV & website limits',start_date:'Start date',end_date:'End date',employment_history:'Employment history',education_history:'Education history',limits:'Maximum items',cv:'CV',website:'Website',show_grade:'Show academic grade on CV',gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',summary:'Summary',public_label:'Public availability label',experience_summary:'Experience summary range',start:'Start (zero-based)',count:'Maximum items',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
  return Object.hasOwn(labels,key)?labels[key]:key.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());}
 
 const groups = {
@@ -27,6 +28,34 @@ export function formatSalaryRange(key:string,value:KnowledgeValue):string|null {
 }
 export function isRecord(value: KnowledgeValue):value is Record<string,KnowledgeValue>{
   return !!value&&typeof value==='object'&&!Array.isArray(value);
+}
+
+export type HistorySection='employment_history'|'education_history';
+export const historySections=['employment_history','education_history'] as const;
+export function historyFieldEntries(value:Record<string,KnowledgeValue>,section:HistorySection){
+  const order=section==='employment_history'?['employer','role','start_date','end_date','responsibilities','description','highlights','metrics','implementation_details','stack','integrations','url','engagement_type']:['course','institution','start_date','end_date','status','institution_full_name','qualification_as_listed'];
+  const rank=(key:string)=>order.includes(key)?order.indexOf(key):order.length;
+  return Object.entries(value).sort(([a],[b])=>rank(a)-rank(b));
+}
+export function newHistoryRecord(section:HistorySection):Record<string,KnowledgeValue>{
+ return section==='employment_history'?{employer:'',role:'',start_date:'',end_date:'',responsibilities:[]}:{course:'',institution:'',start_date:'',end_date:''};
+}
+function validateHistory(value:KnowledgeValue):KnowledgeValue {
+ if(!Array.isArray(value)||!value.every(isRecord))throw Error('Use a list of records.');
+ return value.map(row=>{
+  // Legacy display strings are not a second date source.
+  if(Object.hasOwn(row,'period')||Object.hasOwn(row,'documented_contract_start')||Object.hasOwn(row,'documented_contract_end'))throw Error('Use Start date and End date, not Period or contract dates.');
+  if(!validHistoryDate(row.start_date))throw Error('Enter a Start date as YYYY, YYYY-MM or YYYY-MM-DD.');
+  const end=row.end_date;
+  if(end!==undefined&&end!==null&&end!==''){
+   if(!validHistoryDate(end))throw Error('Enter an End date as YYYY, YYYY-MM or YYYY-MM-DD.');
+   const start=String(row.start_date),finish=String(end),precision=Math.min(start.length,finish.length);
+   if(finish.slice(0,precision)<start.slice(0,precision))throw Error('End date cannot be before Start date.');
+  }
+  const clean={...row};
+  if(end===undefined||end===null||end==='')delete clean.end_date;
+  return clean;
+ });
 }
 
 export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSection[]{
@@ -63,6 +92,7 @@ export function fieldChange(data:CandidateKnowledge,section:KnowledgeSection){
   const doc=identity?data.identity:data.knowledge;
   const original=doc[key];
   let next=value;
+  if(!identity&&(key==='employment_history'||key==='education_history'))next=validateHistory(value);
   if(!identity&&key==='cv_usage'&&isRecord(original)&&isRecord(value)){
     const limits=value.limits;
     const valid=(v:KnowledgeValue):boolean=>isRecord(v)?Object.values(v).every(valid):typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1000;

@@ -6,7 +6,7 @@ const origin='https://dashboard.example.org';
 const stamp='2027-01-01T12:00:00Z';
 const session={access_token:'example.token.test',refresh_token:'fake',user:{id:'owner'},expires_at:Math.floor(Date.now()/1000)+7200,token_type:'bearer'};
 const caps={employment_history:1,education_history:1,projects:0,summary:1,headline:1};
-const knowledge={candidate:'Synthetic Candidate',background:{summary:['Synthetic summary'],headline:['Engineer']},skills:[{label:'Frontend',items:['React','CSS'],limits:{cv:1,website:1}}],employment_history:[{role:'Engineer',employer:'First Company',period:'2026',responsibilities:['First achievement']},{role:'Developer',employer:'Second Company',period:'2025',responsibilities:['Second achievement']}],education_history:[{course:'Computer science',institution:'Example University',period:'2023–2027'}],cv_usage:{limits:{cv:caps,website:{...caps,employment_history:2}},translations:{},show_grade:false}};
+const knowledge={candidate:'Synthetic Candidate',background:{summary:['Synthetic summary'],headline:['Engineer']},skills:[{label:'Frontend',items:['React','CSS'],limits:{cv:1,website:1}}],employment_history:[{role:'Engineer',employer:'First Company',start_date:'2026',responsibilities:['First achievement']},{role:'Developer',employer:'Second Company',start_date:'2025',responsibilities:['Second achievement']}],education_history:[{course:'Computer science',institution:'Example University',start_date:'2023',end_date:'2027'}],cv_usage:{limits:{cv:caps,website:{...caps,employment_history:2}},translations:{},show_grade:false}};
 async function check(browser,width){
  const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
  const page=await context.newPage();page.setDefaultTimeout(7000);

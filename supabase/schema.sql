@@ -1726,3 +1726,141 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     ),'{}'::jsonb)
   )
 $$;
+
+-- Canonical history dates: YYYY, YYYY-MM or YYYY-MM-DD; omitted end_date = ongoing.
+-- Derived periods are output-only, not stored on the Knowledge records.
+CREATE OR REPLACE FUNCTION private.cv_history_date_label(v text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ select case
+ when v ~ '^[1-9][0-9]{3}$' then v
+ when v ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])(-([0-2][0-9]|3[01]))?$'
+ then (array['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'])[substring(v,6,2)::integer]||' '||left(v,4)
+ end
+$$;
+REVOKE ALL ON FUNCTION private.cv_history_date_label(text) FROM public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION private.cv_history_period(item jsonb)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ select case when private.cv_history_date_label(item->>'start_date') is not null
+ then private.cv_history_date_label(item->>'start_date')||'–'||coalesce(private.cv_history_date_label(item->>'end_date'),'Present')
+ else private.cv_text(item->'period') end
+$$;
+REVOKE ALL ON FUNCTION private.cv_history_period(jsonb) FROM public,anon,authenticated,service_role;
+
+-- Compatibility for already deployed consumers: derive the period on read.
+-- The canonical Vault document itself never contains these projected strings.
+CREATE OR REPLACE FUNCTION private.cv_source_payload(k jsonb, modified timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
+ select jsonb_build_object(
+   'updated_at',modified,
+   'revision',encode(sha256(convert_to(k::text,'UTF8')),'hex'),
+   'source',coalesce((
+     select jsonb_object_agg(key,case
+       when key in ('employment_history','education_history') and jsonb_typeof(value)='array' then
+         (select coalesce(jsonb_agg(
+           case when jsonb_typeof(item)='object' and private.cv_history_period(item) is not null
+             then item||jsonb_build_object('period',private.cv_history_period(item)) else item end
+           order by pos),'[]'::jsonb) from jsonb_array_elements(value) with ordinality a(item,pos))
+       else value end)
+     from jsonb_each(k)
+     where key in ('candidate','contact','location','background','education','education_history',
+                   'employment_history','projects','skills','languages','cv_usage')
+   ),'{}'::jsonb)
+ )
+$$;
+
+-- Automatic CV generation uses the same computed period as the website and manual CV.
+CREATE OR REPLACE FUNCTION private.cv_visible_rows(k jsonb, section text)
+RETURNS TABLE(item jsonb,pos bigint) LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ select case when section in ('employment_history','education_history')
+   and private.cv_history_period(candidate.item) is not null
+   then candidate.item||jsonb_build_object('period',private.cv_history_period(candidate.item)) else candidate.item end,candidate.pos
+ from jsonb_array_elements(case when jsonb_typeof(k->section)='array' then k->section else '[]'::jsonb end)
+ with ordinality as candidate(item,pos)
+ where jsonb_typeof(candidate.item)='object'
+ and candidate.pos <= private.cv_publication_limit(k#>array['cv_usage','limits','cv',section])
+ order by candidate.pos
+$$;
+
+-- Owner editor enforces the same canonical fields on future saves.
+CREATE OR REPLACE FUNCTION private.validate_knowledge_history(rows jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
+DECLARE item jsonb; result jsonb:='[]'::jsonb; s text; e text; date_precision integer;
+BEGIN
+ IF jsonb_typeof(rows) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'History must be a list' USING ERRCODE='22023'; END IF;
+ FOR item IN SELECT value FROM jsonb_array_elements(rows) LOOP
+  IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR item ?| array['period','documented_contract_start','documented_contract_end'] THEN
+   RAISE EXCEPTION 'Use Start date and End date, not Period or contract dates' USING ERRCODE='22023';
+  END IF;
+  s:=item->>'start_date'; e:=nullif(item->>'end_date','');
+  IF jsonb_typeof(item->'start_date') IS DISTINCT FROM 'string' OR private.cv_history_date_label(s) IS NULL OR
+    (e IS NOT NULL AND (jsonb_typeof(item->'end_date') IS DISTINCT FROM 'string' OR private.cv_history_date_label(e) IS NULL)) THEN
+   RAISE EXCEPTION 'Use YYYY, YYYY-MM or YYYY-MM-DD for history dates' USING ERRCODE='22023';
+  END IF;
+  IF length(s)=10 THEN PERFORM s::date; END IF;
+  IF length(e)=10 THEN PERFORM e::date; END IF;
+  IF e IS NOT NULL THEN
+   date_precision:=least(length(s),length(e));
+   IF left(e,date_precision)<left(s,date_precision) THEN RAISE EXCEPTION 'End date precedes start date' USING ERRCODE='22023'; END IF;
+  ELSE item:=item-'end_date';
+  END IF;
+  result:=result||jsonb_build_array(item);
+ END LOOP;
+ RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION private.validate_knowledge_history(jsonb) FROM public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION private.write_knowledge_field(p_identity boolean, p_key text, p_expected jsonb, p_replacement jsonb)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+declare
+ secret_id uuid;
+ doc jsonb;
+ actual jsonb;
+ replacement jsonb;
+begin
+ if auth.uid() is null or not private.is_owner() then
+  raise exception 'Owner access required' using errcode='42501';
+ end if;
+ if p_identity is null or nullif(btrim(p_key),'') is null or
+    jsonb_typeof(p_replacement) is distinct from 'array' or jsonb_array_length(p_replacement)<>1 then
+  raise exception 'Invalid knowledge field' using errcode='22023';
+ end if;
+ select id into strict secret_id from vault.secrets
+ where name=case when p_identity then 'career_radar_candidate_identity' else 'career_radar_candidate_answers' end;
+ perform vault.update_secret(secret_id);
+ select decrypted_secret::jsonb into strict doc from vault.decrypted_secrets where id=secret_id;
+ if jsonb_typeof(doc) is distinct from 'object' then
+  raise exception 'Unexpected knowledge format' using errcode='22023';
+ end if;
+ actual:=case when doc ? p_key then jsonb_build_array(doc->p_key) else '[]'::jsonb end;
+ if actual is distinct from p_expected then
+  raise exception 'Field changed. Reload before saving.' using errcode='40001';
+ end if;
+ replacement:=p_replacement->0;
+ if not p_identity and p_key in ('employment_history','education_history') then
+  replacement:=private.validate_knowledge_history(replacement);
+ end if;
+ perform vault.update_secret(secret_id,jsonb_set(doc,array[p_key],replacement,true)::text);
+ return private.read_candidate_knowledge();
+end $$;
+
+-- Preserve the live structured Knowledge availability label for the public site.
+CREATE OR REPLACE FUNCTION private.cv_source_payload(k jsonb, modified timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
+ select jsonb_build_object(
+   'updated_at',modified,
+   'revision',encode(sha256(convert_to(k::text,'UTF8')),'hex'),
+   'source',coalesce((
+     select jsonb_object_agg(key,case
+       when key in ('employment_history','education_history') and jsonb_typeof(value)='array' then
+         (select coalesce(jsonb_agg(
+           case when jsonb_typeof(item)='object' and private.cv_history_period(item) is not null
+             then item||jsonb_build_object('period',private.cv_history_period(item)) else item end
+           order by pos),'[]'::jsonb) from jsonb_array_elements(value) with ordinality a(item,pos))
+       else value end)
+     from jsonb_each(k)
+     where key in ('candidate','contact','location','background','availability','education','education_history',
+                   'employment_history','projects','skills','languages','cv_usage')
+   ),'{}'::jsonb)
+ )
+$$;

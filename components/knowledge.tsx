@@ -95,7 +95,7 @@ function Library(){
         const target=change.group==='identity'?'identity':categories.find(([id])=>id!=='identity'&&sectionsFor(result,id).some(s=>s.key===change.key))?.[0];
         setGroup(target??'other');
       }
-    }catch{setError('Could not confirm the save. Reload to check the latest version.');}
+    }catch(err){setError(err instanceof Error?err.message:'Could not confirm the save. Reload to check the latest version.');}
     finally{setBusy(false);}
   }
   return <main className="k-layout">
@@ -124,7 +124,7 @@ function Library(){
       {status&&<p className="k-saved" role="status"><Check size={15}/> {status}</p>}
       {draft?<form className="k-card k-edit" autoComplete="off" onSubmit={e=>{e.preventDefault();void save();}}>
         <fieldset disabled={busy}>
-          <h2>{draft.title}</h2>{draft.key==='cv_usage'&&<p>Each output takes the first N items in Knowledge order. A limit of 0 hides that section.</p>}
+          <h2>{draft.title}</h2>{draft.key==='cv_usage'&&<p>Each output takes the first N items in Knowledge order. A limit of 0 hides that section.</p>}{(draft.key==='employment_history'||draft.key==='education_history')&&<p>Dates: YYYY, YYYY-MM or YYYY-MM-DD. Leave End date blank for an ongoing role or course; the display period is generated automatically.</p>}
           {adding&&<>
             <label>{newRule?"Preference name":"Entry name"}<input required pattern=".*\S.*" value={draft.key} onChange={e=>setDraft({...draft,key:e.target.value})}/></label>
             {duplicate&&<p role="alert">This name already exists. Edit the saved entry instead.</p>}
@@ -133,7 +133,7 @@ function Library(){
           </>}
           {adding&&type!=='Not provided'&&<strong>Value</strong>}
           {(!adding||type!=='Not provided')&&<KnowledgeEditor label={adding?'Value':draft.title} value={draft.value}
-            fixed={draft.key==='cv_usage'||draft.group==='gather'&&draft.key==='compensation'}
+            fixed={draft.key==='cv_usage'||draft.group==='gather'&&draft.key==='compensation'} history={draft.key==='employment_history'||draft.key==='education_history'?draft.key:undefined}
             change={value=>setDraft({...draft,value})}/>}
           {error&&<div role="alert">{error} <button type="button" onClick={reload}>Discard and reload</button></div>}
           <footer>
