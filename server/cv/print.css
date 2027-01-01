@@ -28,7 +28,7 @@ body { margin: 0; width: 816px; }
 #cover h1 {
   margin: 4px 0 2px;
   color: var(--cv-ink);
-  font: 740 38px/1.08 var(--cv-display);
+  font: 750 38px/1.08 var(--cv-display);
   letter-spacing: -.04em;
   text-wrap: balance;
 }
