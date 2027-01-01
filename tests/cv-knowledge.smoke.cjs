@@ -48,6 +48,8 @@ async function check(browser,width){
   assert.equal(await card.locator('details').evaluate(el=>el.open),true);
   await card.getByText('Original summary',{exact:true}).waitFor();
   assert.equal(await card.getByText('CV',{exact:true}).count(),3);
+  assert.equal(await card.getByText('Website',{exact:true}).count(),3);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal(await page.getByText('CV profile & wording').count(),0);
   assert.equal(await page.getByRole('button',{name:'Edit Headline'}).count(),0);
   assert.equal(await page.getByText('Synthetic Candidate',{exact:true}).count(),1);
@@ -58,6 +60,9 @@ async function check(browser,width){
     assert.equal(await entry.locator('summary').getByText('CV',{exact:true}).count(),1);
     assert.equal(await entry.locator('details').first().evaluate(el=>el.open),true);
   }
+  assert.equal(await page.locator('.k-record .k-website-badge').count(),0);
+  assert.equal(await page.locator('.k-tags .k-website-badge').count(),2);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.getByRole('heading',{name:'Example Company CV'}).waitFor();
   await page.getByText('Delivered apps',{exact:true}).waitFor();
   await page.getByText('Example API',{exact:true}).waitFor();
@@ -95,5 +100,5 @@ async function check(browser,width){
   assert.deepEqual(errors,[]);
   await context.close();
 }
-(async()=>{fs.mkdirSync('test-results',{recursive:true});for(const width of [1280,390]){const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--single-process','--no-zygote']});try{await check(browser,width);console.log('CV Knowledge smoke passed at '+width+'px');}finally{await browser.close();}}})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{fs.mkdirSync('test-results',{recursive:true});for(const width of [1280,390]){const browser=await chromium.launch({executablePath:process.env.CHROMIUM||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'/usr/bin/chromium'),args:['--no-sandbox','--disable-dev-shm-usage','--single-process','--no-zygote']});try{await check(browser,width);console.log('CV Knowledge smoke passed at '+width+'px');}finally{await browser.close();}}})().catch(e=>{console.error(e);process.exitCode=1});
 

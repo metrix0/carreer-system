@@ -66,7 +66,7 @@
  .k-edit{padding:12px}
  .k-heading h1{font-size:20px}
 }
-.k-cv-badge{font-size:10px;color:#3655b8;background:#e6edff;border:1px solid #d1dcfb;border-radius:5px;padding:1px 6px;font-weight:700;letter-spacing:.02em}
+:is(.k-cv-badge,.k-website-badge){font-size:10px;color:#3655b8;background:#e6edff;border:1px solid #d1dcfb;border-radius:5px;padding:1px 6px;font-weight:700;letter-spacing:.02em}
 .k-records{display:grid;gap:10px}
 .k-record{background:#f8faff;border:1px solid #e2e8f2;border-radius:8px;padding:10px 12px}
 .k-record h3{font-size:13px;margin:0 0 5px;color:#263e67;line-height:1.35}
@@ -86,8 +86,11 @@
 }
 
 /* Show CV use on ordinary section/record headers without duplicating facts. */
-.k-cv-badge{display:inline-flex;align-items:center;vertical-align:middle;margin-left:4px;line-height:1.35;white-space:nowrap}
-.k-card summary>.k-cv-badge{margin-left:1px}
+:is(.k-cv-badge,.k-website-badge){display:inline-flex;align-items:center;vertical-align:middle;margin-left:4px;line-height:1.35;white-space:nowrap}
+.k-card summary>:is(.k-cv-badge,.k-website-badge){margin-left:1px}
 .k-content .k-tags li{margin:0}
 .k-content .k-tags .k-tag-cv{border-color:#ccdaf9;background:#f0f5ff}
 .k-content .k-original summary{padding:5px 0}
+.k-website-badge{color:#825019;border-color:#f1d3a8;background:#fff3de}
+.k-card summary{flex-wrap:wrap}
+.k-card summary>svg{flex-shrink:0}

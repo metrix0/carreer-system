@@ -3,7 +3,8 @@ import {useEffect,useState} from 'react';
 import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,Folder,GraduationCap,ListChecks,LockKeyhole,MessageSquareText,Pencil,Plus,Search,UserRound} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
 import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
-import KnowledgeField,{hasCvUse} from './knowledge-value';
+import KnowledgeField,{hasCvUse,UsageTags} from './knowledge-value';
+import {websiteUsedPaths} from '@/lib/website-knowledge.mjs';
 import {cvUsedPaths} from '@/app/cv/knowledge';
 import KnowledgeEditor,{FieldType,blank} from './knowledge-editor';
 
@@ -65,6 +66,7 @@ function Library(){
   const searching=!!query.trim();
   const locked=group==='identity'&&!revealed;
   const used=cvUsedPaths(data.knowledge);
+  const website=websiteUsedPaths(data.knowledge);
   const groups=categories.map(([id,name,Icon])=>({id,name,Icon,sections:sectionsFor(data,id)}));
   const current=groups.find(g=>g.id===group)!;
   const shown=searching?groups.flatMap(g=>g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
@@ -143,9 +145,9 @@ function Library(){
         <button onClick={()=>setRevealed(true)}>Reveal identity</button></div>:<>
         {!searching&&revealed&&<button onClick={()=>setRevealed(false)}>Hide identity</button>}
         {shown.map((section,i)=><article className="k-card" key={section.group+'/'+section.key+'/'+searching}>
-          <details open={searching||group==='gather'||i===0||section.group!=='identity'&&hasCvUse(used,section.key)}>
-            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{section.group!=='identity'&&hasCvUse(used,section.key)&&<span className="k-cv-badge" title="Contains fields used by CV">CV</span>}</summary>
-            <div className="k-content"><KnowledgeField value={section.value} path={section.key} used={section.group==='identity'?undefined:used}/></div>
+          <details open={searching||group==='gather'||i===0||section.group!=='identity'&&(hasCvUse(used,section.key)||hasCvUse(website,section.key))}>
+            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{section.group!=='identity'&&<UsageTags used={used} website={website} path={section.key}/>}</summary>
+            <div className="k-content"><KnowledgeField value={section.value} path={section.key} used={section.group==='identity'?undefined:used} website={section.group==='identity'?undefined:website}/></div>
           </details>
           <button className="k-pencil" aria-label={'Edit '+section.title} onClick={()=>edit(section)}><Pencil size={13}/>Edit</button>
         </article>)}
