@@ -9,7 +9,7 @@ type UseProps={used?:Set<string>;website?:Set<string>;path:string};
 export function UsageTags({used,website,path}:UseProps){
  return <>
   {hasCvUse(used,path)&&<span className="k-cv-badge" title="Used by CV">CV</span>}
-  {hasCvUse(website,path)&&<span className="k-website-badge" title="Used by johnvitor.com when refreshed. Changes require a rebuild and deployment.">Website</span>}
+  {hasCvUse(website,path)&&<span className="k-website-badge" title="Used by the website. Saving this field updates the public CV after the site cache refreshes.">Website</span>}
  </>;
 }
 const recordTitles:Record<string,string>={employment_history:'employer',education_history:'course',projects:'name'};

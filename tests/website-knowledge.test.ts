@@ -9,15 +9,15 @@ test('website labels distinguish approved source fields from CV-only and private
   projects:[{name:'iMenu',stack:['React'],metrics:'private'}],
   employment_history:[{employer:'Other'}, {employer:'MediaLaunch',role:'Developer',responsibilities:['Built apps'],manager:'Private'}],
   skills:{frontend:['React','CSS','invalid@example.org'],other:['private']},
-  contact:{recruitment_email:'private'},location:{country:'Brazil',city:'Example'}
+  contact:{recruitment_email:'private'},location:{country:'Brazil',city:'Example',state:'SP'}
  };
  const used=websiteUsedPaths(data);
  assert.deepEqual([...used].sort(),[
   'background.en','background.headline','education_history.0.course','education_history.0.institution','education_history.0.period',
   'employment_history.1.employer','employment_history.1.responsibilities','employment_history.1.role',
-  'location.country','projects.0.name','projects.0.stack','skills.frontend.0','skills.frontend.1'
+  'location.city','location.country','location.state','skills.frontend.0','skills.frontend.1'
  ]);
- const prefs={hidden:['background.en'],row_order:{employment_history:[],projects:[]},skill_groups:[{refs:[{key:'frontend',value:'CSS'}]}]};
+ const prefs={hidden:['background.en'],row_order:{employment_history:[],projects:[]},skill_groups:[{label:'Selected',refs:[{key:'frontend',value:'CSS'}]}]};
  const limited=websiteUsedPaths({...data,cv_usage:{en:prefs,pt:prefs}});
  assert(!limited.has('background.en'));
  assert(!limited.has('skills.frontend.0'));
