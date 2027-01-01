@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ChevronUp, FileText, Mail, Printer, X } from 'lucide-react';
 import { draftFrom, type Draft } from '@/app/cv/draft';
+import { printDocument, type CvPrintWindow } from '@/app/cv/print-frame';
 import type { Job } from '@/lib/board';
 import { supabase } from '@/lib/supabase';
 import { approvedProfile, type ApprovedProfile } from '@/server/cv/profile';
@@ -15,7 +16,6 @@ import s from './generate-cv.module.css';
 type Details = Record<typeof jobFields[number]['key'], string>;
 const blank: Details = { company: '', position: '', description: '' };
 type Source = { draft: Draft; editor: unknown; revision: string; profile?: ApprovedProfile };
-type Frame = Window & { CvPrint?: { mount(input: DocumentInput): Promise<boolean> } };
 
 export default function GenerateCv({ jobs }: { jobs: Job[] }) {
   const [open, setOpen] = useState(false);
@@ -150,7 +150,7 @@ function Generator({ jobs, close }: { jobs: Job[]; close: () => void }) {
 
   async function render() {
     const target = frame.current;
-    const win = target?.contentWindow as Frame | null;
+    const win = target?.contentWindow as CvPrintWindow | null;
     if (!preview || !win) return;
     try {
       if (!win.CvPrint) throw new Error();
@@ -192,7 +192,7 @@ function Generator({ jobs, close }: { jobs: Job[]; close: () => void }) {
           <div style={{ height: pages * 1056 * scale }}>
             <iframe onLoad={render} ref={frame} title={preview.cover ? 'Cover letter and CV' : 'CV'}
               style={{ height: Math.max(1, pages) * 1056, transform: 'scale(' + scale + ')' }}
-              srcDoc={'<!doctype html><meta charset="utf-8"><title>CV</title><div id="root"></div><script src="/cv-print.js"></script>'}/>
+              srcDoc={printDocument}/>
           </div>
         </div>
       </div>

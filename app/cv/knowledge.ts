@@ -34,7 +34,7 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
  const projected={} as Record<Section,DraftRecord[]>;
  for(const section of sections){
   projected[section]=publicationRows(source,'cv',section).map(({row,index})=>{
-   const result:DraftRecord={};
+   const result:DraftRecord={ref:section+'.'+index};
    for(const key of rowFields[section]){
     if(key==='period'){
      const period=historyPeriod(source,locale,row);

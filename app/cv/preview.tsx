@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Minus, Plus, Redo2, RotateCcw, Undo2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus, Printer, Redo2, RotateCcw, Undo2 } from 'lucide-react';
 import type { applicationContext } from './profile';
 import type { Draft, Locale } from './draft';
 import type {cvProfiles} from './knowledge';
 import Editor from './editor';
 import Document from './document';
+import { printDocument, type CvPrintWindow } from './print-frame';
 import s from './cv.module.css';
 
 type Props = {
@@ -26,10 +27,31 @@ export default function Preview({ snapshot, context }: Props) {
   const [showPages, setShowPages] = useState(false);
   const [page, setPage] = useState({number: 1, total: 2});
   const layout = useRef<HTMLDivElement>(null);
+  const printFrame = useRef<HTMLIFrameElement>(null);
+  const [printDraft, setPrintDraft] = useState<Draft>();
+  const [printError, setPrintError] = useState(false);
   const {index, stack} = histories[locale];
   const draft = stack[index];
   const changed = JSON.stringify(draft)!==JSON.stringify(profile[locale]);
   const dirty = (['pt','en'] as const).some(code=>JSON.stringify(histories[code].stack[histories[code].index])!==JSON.stringify(profile[code]));
+
+  async function printDraftOnLoad() {
+    const frame = printFrame.current;
+    const target = frame?.contentWindow as CvPrintWindow | null;
+    if (!printDraft || !target) return;
+    try {
+      if (!target.CvPrint || !await target.CvPrint.mount({ draft: printDraft, locale: printDraft.locale === 'pt' ? 'pt-BR' : 'en' })) {
+        throw new Error('CV print document unavailable');
+      }
+      const portrait = target.document.querySelector<HTMLImageElement>('[data-page="1"] header img');
+      await portrait?.decode().catch(() => {});
+      if (printFrame.current === frame) target.print();
+    } catch {
+      if (printFrame.current === frame) setPrintError(true);
+    } finally {
+      if (printFrame.current === frame) setPrintDraft(undefined);
+    }
+  }
 
   function setVersions(next: Versions | ((previous: Versions) => Versions)) {
     setHistories(previous => ({
@@ -84,7 +106,7 @@ export default function Preview({ snapshot, context }: Props) {
 
   return <div className={s.layout} data-preview={showPages} ref={layout}>
     <div className={s.toolbar} lang={locale}>
-      {changed && <span className={s.status}>{pt ? 'Não salvo' : 'Unsaved'}</span>}
+      {changed && <span className={s.status}>{pt ? 'Rascunho editado' : 'Draft edited'}</span>}
       {stack.length > 1 && <div className={s.tools}>
         <button title={pt ? 'Desfazer' : 'Undo'} aria-label={pt ? 'Desfazer' : 'Undo'} disabled={!index} onClick={() => setVersions({stack, index: index-1})}><Undo2 size={15}/></button>
         <button title={pt ? 'Refazer' : 'Redo'} aria-label={pt ? 'Refazer' : 'Redo'} disabled={index >= stack.length-1} onClick={() => setVersions({stack, index: index+1})}><Redo2 size={15}/></button>
@@ -121,9 +143,27 @@ export default function Preview({ snapshot, context }: Props) {
           (context.invalid ? 'Invalid application ID.' : 'Application tailoring is disabled.')}
         {pt ? ' Exibindo o perfil geral.' : ' Showing the general profile.'}
       </div>}
-      <Editor draft={draft} change={change}/>
+      <div className={s.savePanel}>
+        <div>
+          <strong>{pt ? 'Rascunho do CV' : 'CV draft'}</strong>
+          <p id="cv-knowledge-source">{pt
+            ? 'Os valores marcados vêm do Knowledge. Os ajustes aqui valem para este rascunho e o PDF.'
+            : 'Marked values start from Knowledge. Edits here apply to this draft and its PDF.'}</p>
+        </div>
+        <a href="/knowledge">{pt ? 'Editar Knowledge' : 'Edit Knowledge'} ↗</a>
+        <button className={s.saveButton} disabled={!!printDraft} onClick={() => {
+          setPrintError(false);
+          setPrintDraft(draft);
+        }}><Printer size={14}/>{printDraft
+          ? (pt ? 'Preparando…' : 'Preparing…')
+          : (pt ? 'Imprimir / Salvar PDF' : 'Print / Save PDF')}</button>
+        {printError && <span role="alert">{pt ? 'Não foi possível preparar o PDF.' : 'Could not prepare the PDF.'}</span>}
+      </div>
+      <Editor draft={draft} saved={profile[locale]} change={change} jump={section => jump(`[data-cv-section="${section}"]`)}/>
     </aside>
     <Document draft={draft} zoom={zoom}/>
+    {printDraft && <iframe className={s.printFrame} ref={printFrame} title="CV PDF" tabIndex={-1}
+      aria-hidden="true" srcDoc={printDocument} onLoad={() => void printDraftOnLoad()}/>}
   </div>;
 }
 
