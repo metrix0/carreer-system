@@ -28,7 +28,7 @@ body { margin: 0; width: 816px; }
 #cover h1 {
   margin: 4px 0 2px;
   color: var(--cv-ink);
-  font: 750 38px/1.08 var(--cv-display);
+  font: 700 38px/1.08 var(--cv-display);
   letter-spacing: -.04em;
   text-wrap: balance;
 }
@@ -47,7 +47,7 @@ body { margin: 0; width: 816px; }
 #cover p { margin: 0; text-wrap: pretty; }
 #cover p + p { margin-top: 10px; }
 #cover .signoff { margin-top: 15px; }
-#cover .signoff span { display: block; color: var(--cv-ink); font: 750 19px/1.24 var(--cv-display); margin-top: 3px; }
+#cover .signoff span { display: block; color: var(--cv-ink); font: 700 19px/1.24 var(--cv-display); margin-top: 3px; }
 #cover aside {
   margin-top: 19px;
   padding: 9px 11px;

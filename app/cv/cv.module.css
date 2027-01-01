@@ -1,7 +1,7 @@
 @font-face {
   font-family: "CV Syne";
-  src: url("./fonts/syne-latin-750-normal.woff2") format("woff2");
-  font-weight: 750;
+  src: url("./fonts/syne-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
   font-display: swap;
 }
 @font-face {
@@ -223,7 +223,7 @@ html:has(.page) { scrollbar-gutter: auto; }
   gap: 12px;
   margin: 0 0 8px;
   color: var(--cv-ink);
-  font: 750 24px/1.16 var(--cv-display);
+  font: 700 24px/1.16 var(--cv-display);
   letter-spacing: -.035em;
   break-after: avoid;
 }
@@ -243,7 +243,7 @@ html:has(.page) { scrollbar-gutter: auto; }
 .position, .study { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .positionTitle { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .positionTitle span { color: var(--cv-muted); font-size: 11px; }
-.position strong, .project strong { font: 750 16px/1.16 var(--cv-display); letter-spacing: -.02em; }
+.position strong, .project strong { font: 700 16px/1.16 var(--cv-display); letter-spacing: -.02em; }
 .period { flex-shrink: 0; max-width: 30%; color: var(--cv-bronze); font-size: 11px; font-weight: 600; text-align: right; }
 .bullet { margin: 2.5px 0 0; padding-left: 13px; position: relative; break-inside: avoid; }
 .bullet::before { content: "•"; color: var(--cv-bronze); position: absolute; left: 1px; }
@@ -263,7 +263,7 @@ html:has(.page) { scrollbar-gutter: auto; }
   font-size: 11px;
   break-inside: avoid;
 }
-.continuation strong { font: 750 20px/1.1 var(--cv-display); letter-spacing: -.035em; }
+.continuation strong { font: 700 20px/1.1 var(--cv-display); letter-spacing: -.035em; }
 .qualifications section + section { margin-top: 21px; }
 .skillsList { margin: 0; }
 .skills { padding: 5px 0; border-bottom: 1px solid var(--cv-line); line-height: 1.4; break-inside: avoid; }
@@ -271,7 +271,7 @@ html:has(.page) { scrollbar-gutter: auto; }
 .skills dt:empty { display: none; }
 .skills dd { display: inline; margin: 0; }
 .study { padding: 8px 0; border-bottom: 1px solid var(--cv-line); break-inside: avoid; }
-.study strong { font: 750 16px/1.2 var(--cv-display); }
+.study strong { font: 700 16px/1.2 var(--cv-display); }
 .study strong + div { margin-top: 2px; color: var(--cv-muted); }
 .extra { white-space: pre-line; margin-top: 8px; font-weight: 600; }
 .end { display: block; text-align: center; font-size: 11px; color: #667189; padding-bottom: 10px; }
