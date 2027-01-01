@@ -32,7 +32,7 @@ begin
  assert (select jsonb_agg(item->>'role' order by pos) from private.cv_visible_rows(
    '{"employment_history":[{"role":"New"},{"role":"Second"},{"role":"Third"}],"cv_usage":{"limits":{"cv":{"employment_history":2}}}}','employment_history'))='["New","Second"]'::jsonb;
  assert private.cv_visible_skill_groups(
-   '{"skills":{"frontend":["New","Second","Third"]},"cv_usage":{"limits":{"cv":{"skills":{"frontend":2}}}}}')=
+   '{"skills":[{"label":"Frontend","items":["New","Second","Third"],"limits":{"cv":2}}]}')=
    '[{"label":"Frontend","items":["New","Second"]}]'::jsonb;
  assert not has_function_privilege('anon','public.get_cv_source()','execute');
  assert not has_function_privilege('anon','public.save_cv_source(text,jsonb)','execute');

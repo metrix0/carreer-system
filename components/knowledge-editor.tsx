@@ -34,7 +34,7 @@ export default function KnowledgeEditor({label,value,change,fixed}:Props){
   const duplicate=!list&&Object.hasOwn(value,name);
   const add=()=>{
     if(duplicate)return;
-    if(list)change([...value,blank(type)]);
+    if(list)change([...value,label==='Skills'?{label:'New category',items:[],limits:{cv:0,website:0}}:blank(type)]);
     else if(name&&!duplicate)change({...value,[name]:blank(type)});
     setKey('');
   }

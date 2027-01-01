@@ -12,7 +12,7 @@ export function UsageTags({used,website,path}:UseProps){
   {hasCvUse(website,path)&&<span className="k-website-badge" title="Used by the website. Saving this field updates the public CV after the site cache refreshes.">Website</span>}
  </>;
 }
-const recordTitles:Record<string,string>={employment_history:'employer',education_history:'course',projects:'name'};
+const recordTitles:Record<string,string>={employment_history:'employer',education_history:'course',projects:'name',skills:'label'};
 
 export default function KnowledgeField({value,path='',used,website}:{value:KnowledgeValue;path?:string;used?:Set<string>;website?:Set<string>}){
  if(value===null)return <span className="knowledge-note">Not provided</span>;
@@ -41,3 +41,4 @@ export default function KnowledgeField({value,path='',used,website}:{value:Knowl
  if(entries.every(([key])=>salaryOrder.includes(key)))entries.sort(([a],[b])=>salaryOrder.indexOf(a)-salaryOrder.indexOf(b));
  return entries.length?<dl className="knowledge-fields">{entries.map(([key,item])=><div key={key}><dt>{path==='background'&&key==='en'?'Summary':knowledgeLabel(key)} <UsageTags used={used} website={website} path={path+'.'+key}/></dt><dd>{formatSalaryRange(key,item)??<KnowledgeField value={item} path={path+'.'+key} used={used} website={website}/>}</dd></div>)}</dl>:<span className="knowledge-note">None recorded</span>;
 }
+

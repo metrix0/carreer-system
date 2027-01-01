@@ -5,7 +5,7 @@ export interface CandidateKnowledge {
  identity:Record<string,KnowledgeValue>;
  identity_updated_at:string|null;
 }
-export function knowledgeLabel(key:string){const labels:Record<string,string>={cv_usage:'CV & website limits',employment_history:'Employment history',education_history:'Education history',limits:'Maximum items',cv:'CV',website:'Website',show_grade:'Show academic grade on CV',gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
+export function knowledgeLabel(key:string){const labels:Record<string,string>={cv_usage:'CV & website limits',employment_history:'Employment history',education_history:'Education history',limits:'Maximum items',cv:'CV',website:'Website',show_grade:'Show academic grade on CV',gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',summary:'Summary',public_label:'Public availability label',experience_summary:'Experience summary range',start:'Start (zero-based)',count:'Maximum items',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
  return Object.hasOwn(labels,key)?labels[key]:key.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());}
 
 const groups = {
@@ -69,7 +69,15 @@ export function fieldChange(data:CandidateKnowledge,section:KnowledgeSection){
     if(!isRecord(limits)||!valid(limits)||typeof value.show_grade!=='boolean')throw Error('Invalid publication limits');
     next={...original,...value};
   }
-  // Preserve the CV projection's canonical background.en storage while editing one summary.
+  const stringList=(v:KnowledgeValue):boolean=>Array.isArray(v)&&v.every(x=>typeof x==='string'&&x.trim().length>0);
+  const cap=(v:KnowledgeValue):boolean=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1000;
+  if(!identity&&key==='background'&&isRecord(value)&&Object.hasOwn(value,'summary')){
+    if(!stringList(value.summary)||!stringList(value.headline))throw Error('Summary and headline must contain ordered text entries');
+  }
+  if(!identity&&key==='skills'&&Array.isArray(value)){
+    if(!value.every(row=>isRecord(row)&&typeof row.label==='string'&&row.label.trim()&&stringList(row.items)&&isRecord(row.limits)&&cap(row.limits.cv)&&cap(row.limits.website)))throw Error('Each skill category needs a label, ordered items, and CV/website limits');
+  }
+  // Legacy single-value records remain editable until the one-time migration runs.
   if(!identity&&key==='background'&&isRecord(original)&&typeof value==='string')next={...original,en:value};
   if(!identity&&key==='compensation'&&isRecord(original)&&isRecord(value)){
     const hidden=Object.entries(original).filter(([k])=>payKeys.includes(k)!==(group==='gather'));

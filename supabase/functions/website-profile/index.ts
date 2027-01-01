@@ -22,14 +22,15 @@ with src as (
 )
 select jsonb_build_object(
  'candidate',k->'candidate',
- 'background',k->'background',
+ 'background',jsonb_build_object('headline',k#>'{background,headline}','summary',k#>'{background,summary}'),
+ 'availability',jsonb_build_object('public_label',k#>'{availability,public_label}'),
  'contact',jsonb_build_object('github', k#>'{contact,github}','linkedin', k#>'{contact,linkedin}','recruitment_email',case when k#>>'{contact,recruitment_email}' ~* '^[a-z0-9._+-]+@johnvitor[.]com$' then k#>>'{contact,recruitment_email}' end,'portfolio',k#>'{contact,portfolio}'),
  'languages',jsonb_build_object('english',k#>'{languages,english}'),
  'location',jsonb_build_object('city',k#>'{location,city}','state',k#>'{location,state}','country',k#>'{location,country}'),
  'employment_history',(select coalesce(jsonb_agg(jsonb_build_object('role',w->'role','employer',w->'employer','period',w->'period','responsibilities',w->'responsibilities') order by pos),'[]'::jsonb) from jsonb_array_elements(coalesce(k->'employment_history','[]'::jsonb)) with ordinality as items(w,pos)),
  'education_history',(select coalesce(jsonb_agg(jsonb_build_object('institution',w->'institution','course',w->'course','period',w->'period') order by pos),'[]'::jsonb) from jsonb_array_elements(coalesce(k->'education_history','[]'::jsonb)) with ordinality as items(w,pos)),
  'projects',(select coalesce(jsonb_agg(jsonb_build_object('name',w->'name','description',w->'description','emoji',w->'emoji','url',w->'url','url_label',w->'url_label','source_url',w->'source_url','source_url_label',w->'source_url_label') order by pos),'[]'::jsonb) from jsonb_array_elements(coalesce(k->'projects','[]'::jsonb)) with ordinality as items(w,pos)),
- 'skills',(select jsonb_object_agg(key,value) from jsonb_each(k->'skills') where key in ('frontend','backend','databases','tools_and_infrastructure','ai_and_llms','integrations','programming_languages','additional_recorded_experience')),
+ 'skills',(select coalesce(jsonb_agg(jsonb_build_object('label',w->'label','items',w->'items','limits',w->'limits') order by pos),'[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(k->'skills')='array' then k->'skills' else '[]'::jsonb end) with ordinality as items(w,pos)),
  'cv_usage',jsonb_build_object('limits',k#>'{cv_usage,limits}','translations',k#>'{cv_usage,translations}')
 
  ) as source from src
