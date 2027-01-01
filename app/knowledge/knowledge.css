@@ -94,3 +94,14 @@
 .k-website-badge{color:#825019;border-color:#f1d3a8;background:#fff3de}
 .k-card summary{flex-wrap:wrap}
 .k-card summary>svg{flex-shrink:0}
+
+/* Markdown values use the same safe renderer as the CV, while compact fields stay inline. */
+.k-markdown{color:inherit;overflow-wrap:anywhere;min-width:0}
+.k-markdown:has(>p:only-child),.k-markdown>p:only-child{display:inline}
+.k-markdown p{color:inherit;margin:0}
+.k-markdown :is(h1,h2,h3,h4,h5,h6){font-size:1.08em;line-height:1.4;margin:0;color:inherit;letter-spacing:normal}
+.k-markdown :is(ul,ol){padding-left:1.35em;margin:0}
+.k-markdown blockquote{border-left:2px solid var(--border);padding-left:10px;margin:0}
+.k-markdown pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f5fa;padding:8px;border-radius:4px;margin:0}
+.k-markdown hr{border:0;border-top:1px solid var(--border)}
+.k-markdown>:nth-child(n+2){margin-top:.65em}

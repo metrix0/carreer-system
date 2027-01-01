@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const origin='https://dashboard.example.org';
 const stamp='2027-01-01T12:00:00Z';
 const session={access_token:'example.token.test',refresh_token:'fake',user:{id:'owner'},expires_at:Math.floor(Date.now()/1000)+7200,token_type:'bearer'};
-const knowledge={candidate:'Synthetic Candidate',background:{en:'Original summary',headline:'Engineer'},education_history:[{course:'Computer science',institution:'Example University',period:'2023–2027'}],skills:{frontend:['React','CSS']},employment_history:[{role:'Engineer',employer:'Example Company',period:'2026–present',responsibilities:['Delivered apps'],stack:['Next.js'],integrations:['Example API']}],projects:[{name:'Demo project',description:'Example product',stack:['React'],responsibilities:['Led implementation']}],source_documents:{cv_en:{url:'https://example.org/cv.pdf',text:'Historical CV text'}},eligibility:{remote:true},compensation:{targets_gross_monthly:{clt_brl:[5000,7000]},undisclosed_salary:'Allowed'}};
+const knowledge={candidate:'Synthetic Candidate',background:{en:'Original summary\n**Bold impact** and *emphasis*\n\n- First item\n- [Safe link](https://example.org)',headline:'Engineer'},education_history:[{course:'Computer science',institution:'Example University',period:'2023–2027'}],skills:{frontend:['React','CSS']},employment_history:[{role:'Engineer',employer:'Example Company',period:'2026–present',responsibilities:['Delivered apps'],stack:['Next.js'],integrations:['Example API']}],projects:[{name:'Demo project',description:'Example product',stack:['React'],responsibilities:['Led implementation']}],source_documents:{cv_en:{url:'https://example.org/cv.pdf',text:'Historical CV text'}},eligibility:{remote:true},compensation:{targets_gross_monthly:{clt_brl:[5000,7000]},undisclosed_salary:'Allowed'}};
 async function check(browser,width){
   const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
   const page=await context.newPage();page.setDefaultTimeout(7000);
@@ -46,7 +46,12 @@ async function check(browser,width){
   await page.getByRole('button',{name:/^Profile/}).click();
   const card=page.locator('.k-card').filter({has:page.getByRole('button',{name:'Edit Professional summary'})});
   assert.equal(await card.locator('details').evaluate(el=>el.open),true);
-  await card.getByText('Original summary',{exact:true}).waitFor();
+  await card.getByText(/Original summary/).waitFor();
+  assert.equal(await card.locator('.k-markdown strong').textContent(),'Bold impact');
+  assert.equal(await card.locator('.k-markdown em').textContent(),'emphasis');
+  assert.equal(await card.locator('.k-markdown li').count(),2);
+  assert.equal(await card.getByRole('link',{name:'Safe link'}).getAttribute('href'),'https://example.org');
+  assert.equal(await card.locator('.k-markdown img, .k-markdown a[href^="javascript:"]').count(),0);
   assert.equal(await card.getByText('CV',{exact:true}).count(),3);
   assert.equal(await card.getByText('Website',{exact:true}).count(),3);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

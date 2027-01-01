@@ -1,5 +1,6 @@
 import {formatSalaryRange,knowledgeLabel,type KnowledgeValue,isRecord} from '@/lib/knowledge';
 import {safeUrl} from '@/lib/model';
+import {renderSummary} from '@/app/cv/markdown';
 
 export function hasCvUse(used:Set<string>|undefined,path:string){
  return !!used&&[...used].some(key=>key===path||key.startsWith(path+'.'));
@@ -18,9 +19,10 @@ export default function KnowledgeField({value,path='',used,website}:{value:Knowl
  if(typeof value==='boolean')return <span>{value?'Yes':'No'}</span>;
  if(typeof value==='number')return <span>{value}</span>;
  if(typeof value==='string'){
-  const url=safeUrl(value);
+  const url=/\s/.test(value.trim())?undefined:safeUrl(value);
   if(path.startsWith('source_documents.')&&path.endsWith('.text'))return <details className="k-original"><summary>View original document text</summary><span className="knowledge-template">{value}</span></details>;
-  return url?<a href={url} target="_blank" rel="noreferrer">{value}</a>:<span className="knowledge-template">{value.replaceAll('\\n','\n')}</span>;
+  if(url)return <a href={url} target="_blank" rel="noreferrer">{value}</a>;
+  return <div className="k-markdown" dangerouslySetInnerHTML={{__html:renderSummary(value.replaceAll('\\n','\n'))}}/>;
  }
  if(Array.isArray(value)){
   if(!value.length)return <span className="knowledge-note">None recorded</span>;

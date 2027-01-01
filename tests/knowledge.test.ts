@@ -6,8 +6,19 @@ import {fieldChange,sectionsFor,matchesSection,knowledgeLabel,formatSalaryRange,
 import KnowledgeField from '../components/knowledge-value';
 test('knowledge renders new fields, nested arrays and explicit false, zero and missing values',()=>{
  const html=renderToStaticMarkup(React.createElement(KnowledgeField,{value:{future_field:'Visible future data',nested:[{answer:false,score:0,missing:null}],text:'first\\nsecond',link:'javascript:alert(1)'}}));
- for(const text of ['Future field','Visible future data','No','0','Not provided','first\nsecond'])assert.ok(html.includes(text),text);
+ for(const text of ['Future field','Visible future data','No','0','Not provided','first<br>\nsecond'])assert.ok(html.includes(text),text);
  assert.ok(!html.includes('href="javascript:'));
+});
+
+test('knowledge displays Markdown without activating HTML or unsafe links',()=>{
+ const html=renderToStaticMarkup(React.createElement(KnowledgeField,{value:'**Impact** *emphasis*\n\n- [Website](https://example.org)\n- `code`\n\n<img src=x onerror=alert(1)>\n[Unsafe](javascript:alert(1))'}));
+ assert.match(html,/<strong>Impact<\/strong> <em>emphasis<\/em>/);
+ assert.match(html,/<ul>/);
+ assert.match(html,/<a href="https:\/\/example.org" target="_blank" rel="noreferrer">Website<\/a>/);
+ assert.match(html,/<code>code<\/code>/);
+ assert.ok(!html.includes('<img'));assert.ok(!html.includes('href="javascript:'));
+ const source=renderToStaticMarkup(React.createElement(KnowledgeField,{path:'source_documents.cv_en.text',value:'**Original**'}));
+ assert.ok(source.includes('**Original**'));assert.ok(!source.includes('<strong>'));
 });
 
 const data:CandidateKnowledge={
