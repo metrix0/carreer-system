@@ -1,4 +1,5 @@
 import { parseProfile } from './profile';
+import { historyPeriod, validHistoryDate } from '../../lib/publication.mjs';
 
 const categories = [
   ['frontend', 'Frontend'], ['backend', 'Backend'], ['databases', 'Databases'],
@@ -21,6 +22,17 @@ export function webLink(input: string) {
   } catch { /* Partial input stays plain text. */ }
   return '';
 }
+
+// Legacy API text is kept as a single row; never infer row boundaries from punctuation.
+const textRows = (value: unknown): string[] => Array.isArray(value) ? strings(value) : text(value) ? [text(value)] : [];
+export type DraftDates = {start_date:string; end_date:string; labelOverride?:string; period?:never} | {period:string; start_date?:never; end_date?:never};
+export function draftPeriod(dates: DraftDates, locale: Locale) {
+  if (dates.period !== undefined) return dates.period;
+  return dates.labelOverride ?? (validHistoryDate(dates.start_date) ? historyPeriod({}, locale, dates).value : '');
+}
+export type DraftJob = {role:string;employer:string;dates:DraftDates;responsibilities:string[];ref?:string;stack?:string[];integrations?:string[]};
+export type DraftSchool = {course:string;institution:string;dates:DraftDates;ref?:string};
+export type DraftProject = {name:string;description:string;url:string;responsibilities:string[];stack:string[];ref?:string;metric?:string};
 
 export function draftFrom(value: unknown, locale: Locale = 'en') {
   const raw = record(value);
@@ -45,22 +57,22 @@ export function draftFrom(value: unknown, locale: Locale = 'en') {
   const level = /^(?:[ABC][12]|basic|beginner|intermediate|upper intermediate|advanced|fluent|native|básico|iniciante|intermediário|avançado|fluente|nativo)$/i;
   const language = level.test(english) ? (pt ? 'Inglês' : 'English') + ' (' + english.toLowerCase() + ')' : '';
   return {
-    locale, name: base.name, headline: text(localized.headline ?? raw.headline), phone: text(raw.phone), email: text(raw.email),
+    locale, name: base.name, headline: textRows(localized.headline ?? raw.headline), phone: text(raw.phone), email: text(raw.email),
     portfolio, linkedin: text(raw.linkedin), github: text(raw.github),
     photo: site.startsWith('https://') ? new URL('/img/me.webp', site).href : '',
     flag: /^(BR|Brazil|Brasil)$/i.test(text(raw.country)),
-    summary: base.summary,
+    summary: textRows(localized.summary ?? raw.summary),
     languages: language || (fluent.test(base.summary) ? (pt ? 'Inglês fluente' : 'Fluent English') : ''),
     grade: average ? (pt ? 'Média: ' + average.replace('.', ',') : 'Average: ' + average) + '/10' : '',
     groups: presentedGroups ?? categories.map(([key, label], i) => ({ label: pt ? portuguese[i] : label, items: [...new Set(strings(groups[key]))] })),
-    education: base.education as (typeof base.education[number]&{ref?:string})[],
+    education: base.education.map(({course,institution,period})=>({course,institution,dates:{period}})) as DraftSchool[],
     experience: base.experience.map(({role, employer, period, responsibilities}) => ({
-      role, employer, period, details: responsibilities.join('\n'),
-    })) as {role:string;employer:string;period:string;details:string;ref?:string;stack?:string;integrations?:string}[],
+      role, employer, dates:{period}, responsibilities,
+    })) as DraftJob[],
     projects: (Array.isArray(projects) ? projects : []).map(record).map(p => ({
       name: text(p.name), description: text(p.description), url: text(p.url),
-      details: strings(p.responsibilities).join('\n'), stack: strings(p.stack).join(', '),
-    })).filter(project => project.name) as {name:string;description:string;url:string;details:string;stack:string;ref?:string;metric?:string}[],
+      responsibilities: strings(p.responsibilities), stack: strings(p.stack),
+    })).filter(project => project.name) as DraftProject[],
     footer: pt ? 'Mais projetos em' : 'More projects at',
   };
 }

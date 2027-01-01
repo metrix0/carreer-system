@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Github, Globe2, Linkedin, Mail, Phone } from 'lucide-react';
-import { webLink, type Draft } from './draft';
+import { webLink, draftPeriod, type Draft } from './draft';
 import { renderCvSummary } from './markdown';
 import s from './cv.module.css';
 
@@ -23,7 +23,7 @@ export function DocumentMasthead({draft: d, letter = false}: {draft: Draft; lett
       <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
       <circle cx="14" cy="10" r="5" fill="#002776"/><path stroke="white" fill="none" d="M9 8Q15 8 18 12"/>
     </svg>}</Name>
-    {d.headline && <div className={s.headline}>{d.headline}</div>}
+    {d.headline.some(Boolean) && <div className={s.headline}>{d.headline.filter(Boolean).join(' | ')}</div>}
     <div className={s.contact}>
       {!letter && d.languages && <strong>{d.languages}</strong>}
       {d.email && <span><Mail/>{d.email}</span>}
@@ -39,11 +39,13 @@ function Introduction({d}: {d: Draft}) {
   const { lead, body } = renderCvSummary(d.summary);
   return <>
     <DocumentMasthead draft={d}/>
-    {(lead.length > 0 || body) && <div className={s.summary}>
+    {(lead.length > 0 || body.length > 0) && <div className={s.summary}>
       {lead.length > 0 && <div className={s.summaryLead}>
-        {lead.map((line, i) => <p key={i} dangerouslySetInnerHTML={{__html: line}}/>)}
+        {lead.map((html,i)=><div key={i} className={s.summaryRow} dangerouslySetInnerHTML={{__html:html}}/>)}
       </div>}
-      {body && <div dangerouslySetInnerHTML={{__html: body}}/>}
+      {body.length > 0 && <div className={s.summaryBody}>
+        {body.map((html,i)=><div key={i} className={s.summaryRow} dangerouslySetInnerHTML={{__html:html}}/>)}
+      </div>}
     </div>}
   </>;
 }
@@ -51,7 +53,7 @@ function Introduction({d}: {d: Draft}) {
 function Qualifications({d}: {d: Draft}) {
   const pt = d.locale === 'pt';
   return <div className={s.qualifications}>
-    <div className={s.continuation}><strong>{d.name}</strong>{d.headline && <span>{d.headline}</span>}</div>
+    <div className={s.continuation}><strong>{d.name}</strong>{d.headline.some(Boolean) && <span>{d.headline.filter(Boolean).join(' | ')}</span>}</div>
     <section>
       <h2 className={s.band}>{pt ? 'Competências técnicas' : 'Technical skills'}</h2>
       <dl className={s.skillsList}>
@@ -61,20 +63,20 @@ function Qualifications({d}: {d: Draft}) {
     </section>
     <section>
       <h2 className={s.band}>{pt ? 'Formação' : 'Education'}</h2>
-      {d.education.map(({course, institution, period}, i) => <div className={s.study} key={i}>
+      {d.education.map(({course, institution, dates}, i) => <div className={s.study} key={i}>
         <div>
           <strong>{course}</strong>
           <div>{institution}</div>
         </div>
-        {period && <div className={s.period}>{period}</div>}
+        {draftPeriod(dates,d.locale) && <div className={s.period}>{draftPeriod(dates,d.locale)}</div>}
       </div>)}
       {d.grade && <div className={s.extra}>{d.grade}</div>}
     </section>
   </div>;
 }
 
-function Bullets({text}: {text: string}) {
-  return text.split('\n').filter(line => line.trim()).map((line, i) =>
+function Bullets({items}: {items: string[]}) {
+  return items.filter(line => line.trim()).map((line, i) =>
     <div className={s.bullet} key={i}>{line.replace(/^\s*•\s*/, '')}</div>);
 }
 
@@ -85,19 +87,19 @@ function History({d}: {d: Draft}) {
     {d.experience.map((job, i) => <div key={i} className={s.entry}>
       <div className={s.position}>
         <div className={s.positionTitle}><strong>{job.employer || job.role}</strong>{job.employer && job.role && <span>{job.role}</span>}</div>
-        <div className={s.period}>{job.period}</div>
+        <div className={s.period}>{draftPeriod(job.dates,d.locale)}</div>
       </div>
-      <Bullets text={job.details}/>
-      {job.stack && <div className={s.stack}>{job.stack}</div>}
-      {job.integrations && <div className={s.stack}>{d.locale==='pt'?'Integrações: ':'Integrations: '}{job.integrations}</div>}
+      <Bullets items={job.responsibilities}/>
+      {job.stack?.some(Boolean) && <div className={s.stack}>{job.stack.filter(Boolean).join(', ')}</div>}
+      {job.integrations?.some(Boolean) && <div className={s.stack}>{d.locale==='pt'?'Integrações: ':'Integrations: '}{job.integrations.filter(Boolean).join(', ')}</div>}
     </div>)}
     {d.projects.length > 0 && <h2 className={s.band}>{d.locale === 'pt' ? 'Projetos' : 'Projects'}</h2>}
     {d.projects.map((project, i) => <div key={i} className={s.entry}>
       <div className={s.project}><strong><Link url={project.url}>{project.name}</Link></strong>
         {project.description && (project.name ? ' — ' : '') + project.description}</div>
-      <Bullets text={project.details}/>
-      {project.metric&&<Bullets text={project.metric}/>}
-      {project.stack && <div className={s.stack}>{project.stack}</div>}
+      <Bullets items={project.responsibilities}/>
+      {project.metric&&<Bullets items={[project.metric]}/>}
+      {project.stack.some(Boolean) && <div className={s.stack}>{project.stack.filter(Boolean).join(', ')}</div>}
     </div>)}
     {d.projects.length > 0 && links.length > 0 && d.footer && <div className={s.footer}>{d.footer} {links.map((url, i) =>
       <Fragment key={i}>{i === 0 ? '' : i === links.length - 1 ? (d.locale === 'pt' ? ' ou ' : ' or ') : ', '}<Link url={url}/></Fragment>)}</div>}

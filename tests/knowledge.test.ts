@@ -94,3 +94,15 @@ test('retired metadata is not a Knowledge category and cannot be entered again',
  assert.throws(()=>fieldChange(old,{group:'experience',key:'employment_history',title:'Employment',value:[{start_date:'2026',evidence:'Old CV'}]}));
  for (const key of ['source_documents','document_title','schema_version','updated_on','gather_prerequisites','cv_overrides'])assert.throws(()=>fieldChange(old,{group:'other',key,title:key,value:'obsolete'}));
 });
+
+test('editing structured Knowledge cannot silently replace lists with flattened values',()=>{
+ const modern:CandidateKnowledge={...data,knowledge:{background:{headline:['Engineer','AI'],summary:['One','Two']},skills:[{label:'Tools',items:['A, B'],limits:{cv:1,website:1}}],projects:[{name:'Example',stack:['One','Two']}]}};
+ const background=sectionsFor(modern,'profile').find(s=>s.key==='background')!;
+ const skills=sectionsFor(modern,'experience').find(s=>s.key==='skills')!;
+ const projects=sectionsFor(modern,'experience').find(s=>s.key==='projects')!;
+ assert.throws(()=>fieldChange(modern,{...background,value:{headline:['Engineer']}}));
+ assert.throws(()=>fieldChange(modern,{...background,value:{headline:'Engineer | AI',summary:['One']}}));
+ assert.throws(()=>fieldChange(modern,{...skills,value:{tools:'A, B'}}));
+ assert.throws(()=>fieldChange(modern,{...projects,value:[{name:'Example',stack:'One, Two'}]}));
+ assert.deepEqual(fieldChange(modern,{...background,value:{headline:['AI'],summary:['Two\ncontinued','One']}}).p_replacement,[{headline:['AI'],summary:['Two\ncontinued','One']}]);
+});

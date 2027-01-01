@@ -110,11 +110,16 @@ export function fieldChange(data:CandidateKnowledge,section:KnowledgeSection){
   }
   const stringList=(v:KnowledgeValue):boolean=>Array.isArray(v)&&v.every(x=>typeof x==='string'&&x.trim().length>0);
   const cap=(v:KnowledgeValue):boolean=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1000;
-  if(!identity&&key==='background'&&isRecord(value)&&Object.hasOwn(value,'summary')){
-    if(!stringList(value.summary)||!stringList(value.headline))throw Error('Summary and headline must contain ordered text entries');
+  if(!identity&&key==='background'&&(
+    (isRecord(original)&&(Object.hasOwn(original,'summary')||Object.hasOwn(original,'headline')))||
+    (isRecord(value)&&(Object.hasOwn(value,'summary')||Object.hasOwn(value,'headline'))))){
+    if(!isRecord(value)||!stringList(value.summary)||!stringList(value.headline))throw Error('Summary and headline must contain ordered text entries');
   }
-  if(!identity&&key==='skills'&&Array.isArray(value)){
-    if(!value.every(row=>isRecord(row)&&typeof row.label==='string'&&row.label.trim()&&stringList(row.items)&&isRecord(row.limits)&&cap(row.limits.cv)&&cap(row.limits.website)))throw Error('Each skill category needs a label, ordered items, and CV/website limits');
+  if(!identity&&key==='skills'&&(Array.isArray(original)||Array.isArray(value))){
+    if(!Array.isArray(value)||!value.every(row=>isRecord(row)&&typeof row.label==='string'&&row.label.trim()&&stringList(row.items)&&isRecord(row.limits)&&cap(row.limits.cv)&&cap(row.limits.website)))throw Error('Each skill category needs a label, ordered items, and CV/website limits');
+  }
+  if(!identity&&(key==='employment_history'||key==='projects')){
+    if(!Array.isArray(value)||!value.every(row=>isRecord(row)&&['responsibilities','stack','integrations'].every(field=>!Object.hasOwn(row,field)||stringList(row[field]))))throw Error('Responsibilities, technologies and integrations must be ordered text entries');
   }
   // Legacy single-value records remain editable until the one-time migration runs.
   if(!identity&&key==='background'&&isRecord(original)&&typeof value==='string')next={...original,en:value};

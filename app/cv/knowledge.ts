@@ -1,6 +1,6 @@
-import {draftFrom,type Draft,type Locale} from './draft';
+import {draftFrom,draftPeriod,type Draft,type Locale,type DraftDates,type DraftJob,type DraftSchool,type DraftProject} from './draft';
 import type {KnowledgeValue} from '../../lib/knowledge';
-import {localized,publicationRows,publicationSkills,publicationText,translatedItems,historyPeriod} from '../../lib/publication.mjs';
+import {localized,publicationRows,publicationSkills,publicationText,translatedItems,historyPeriod,validHistoryDate} from '../../lib/publication.mjs';
 
 type Value=KnowledgeValue;
 type Obj=Record<string,Value>;
@@ -9,23 +9,22 @@ const locales=['en','pt'] as const;
 const sections=['education_history','employment_history','projects'] as const;
 const obj=(v:unknown):Obj=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Obj:{};
 const str=(v:unknown)=>typeof v==='string'?v.trim():'';
-const list=(v:unknown):string[]=>Array.isArray(v)?v.map(str).filter(Boolean):[];
 const get=(source:Obj,path:string)=>path.split('.').reduce<unknown>((value,k)=>obj(value)[k],source);
 const scalars={name:'candidate',
  phone:'contact.phone',email:'contact.recruitment_email',portfolio:'contact.portfolio',
  linkedin:'contact.linkedin',github:'contact.github'} as const;
 const rowFields={education_history:['course','institution','period'],employment_history:['role','employer','period','responsibilities'],projects:['name','description','url','responsibilities','stack']} as const;
-type DraftRecord={metric?:string;[key:string]:string|undefined};
+type DraftRecord={ref:string;[key:string]:string|string[]|DraftDates|undefined};
 function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draft{
  const mark=(path:string,value:unknown)=>{if(value!==''&&value!==undefined&&value!==null&&(!Array.isArray(value)||value.length))used?.add(path);};
  const read=(path:string)=>{
   const value=get(source,path);mark(path,value);return str(localized(source,locale,value));
  };
  const root=Object.fromEntries(Object.entries(scalars).map(([field,path])=>[field,read(path)]));
- const textRows=(field:string,separator:string)=>publicationText(source,'cv',field,locale).map(({value,index})=>{
+ const textRows=(field:string)=>publicationText(source,'cv',field,locale).map(({value,index})=>{
   mark('background.'+field+'.'+index,value);return str(value);
- }).join(separator);
- const headline=textRows('headline',' | '),summary=textRows('summary','\n');
+ });
+ const headline=textRows('headline'),summary=textRows('summary');
  const country=str(get(source,'location.country'));mark('location.country',country);
  const groups=publicationSkills(source,'cv',locale).map(({index:groupIndex,label,items}:{index:number;label:string;items:{value:string;index:number}[]})=>{
   mark('skills.'+groupIndex+'.label',label);return {label,items:items.map(({value,index})=>{
@@ -39,14 +38,19 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
     if(key==='period'){
      const period=historyPeriod(source,locale,row);
      for(const field of period.fields)mark(section+'.'+index+'.'+field,row[field]);
-     result.period=str(period.value);
+     const dates:DraftDates=validHistoryDate(row.start_date) ? {start_date:str(row.start_date),end_date:str(row.end_date)} : {period:str(period.value)};
+     if(dates.period===undefined && draftPeriod(dates,locale)!==period.value)dates.labelOverride=str(period.value);
+     result.dates=dates;
      continue;
     }
-    const value=row[key];mark(section+'.'+index+'.'+key,value);
+    const value=row[key];
     const translated=localized(source,locale,value);
-    if(key==='responsibilities')result.details=list(translatedItems(source,locale,value)).join('\n');
-    else if(key==='stack')result[key]=list(translatedItems(source,locale,value)).join(', ');
-    else result[key]=str(translated);
+    if(key==='responsibilities'||key==='stack'){
+     result[key]=translatedItems(source,locale,value).flatMap((item,itemIndex)=>{
+      const entry=str(item);if(!entry)return [];
+      mark(section+'.'+index+'.'+key+'.'+itemIndex,entry);return [entry];
+     });
+    }else{result[key]=str(translated);mark(section+'.'+index+'.'+key,result[key]);}
    }
    if(section==='projects'){
     const metric=str(obj(row.metrics).current_candidate_confirmed);mark(section+'.'+index+'.metrics.current_candidate_confirmed',metric);
@@ -63,19 +67,37 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
   (locale==='pt'?'Média: '+String(average).replace('.',','):'Average: '+average)+'/'+(typeof scale==='number'?scale:10):'';
  if(grade){mark('education.average_self_reported_out_of_10',average);mark('education.average_scale',scale);}
  return {...base,...root,headline,summary,groups,languages,grade,
-  education:projected.education_history as Draft['education'],
-  experience:projected.employment_history as Draft['experience'],
-  projects:projected.projects as Draft['projects']};
+  education:projected.education_history as DraftSchool[],
+  experience:projected.employment_history as DraftJob[],
+  projects:projected.projects as DraftProject[]};
 }
 export function cvProfiles(raw:unknown){
  const payload=obj(raw),source=obj(payload.source);
  const expected=str(payload.revision),updatedAt=str(payload.updated_at);
  if(!expected||!updatedAt||!Object.hasOwn(payload,'source'))throw Error('Invalid canonical CV source');
  const profile={en:build(source,updatedAt,'en'),pt:build(source,updatedAt,'pt')};
- return {base:profile,profile,expected,source};
+ return {base:profile,profile,expected,source,updatedAt};
 }
 export function cvUsedPaths(knowledge:Obj){
  const paths=new Set<string>();
  for(const locale of locales)build(knowledge,'2027-01-01T00:00:00Z',locale,paths);
  return paths;
+}
+
+// Compatibility DTO for the existing V1 tailoring protocol, with no contact
+// secrets or raw Knowledge. Its copy of the summary is output-only; the PDF
+// itself always receives the ordered Draft arrays.
+export function cvGenerationProfile(snapshot:ReturnType<typeof cvProfiles>){
+ const {profile:{en:d},source,updatedAt}=snapshot;
+ const english=str(get(source,'languages.english'));
+ const level=english.match(/^(?:Fluent English|English \(fluent\))/i)?'Fluent':english;
+ return {
+  version:1,updated_at:updatedAt,name:d.name,summary:d.summary.join('\n'),
+  city:str(get(source,'location.city')),country:str(get(source,'location.country')),
+  portfolio:d.portfolio,linkedin:d.linkedin,github:d.github,
+  experience:d.experience.map(({role,employer,dates,responsibilities})=>({role,employer,period:draftPeriod(dates,'en'),responsibilities})),
+  projects:d.projects.map(({name,description,stack})=>({name,description,stack})),
+  education:d.education.map(({course,institution,dates})=>({course,institution,period:draftPeriod(dates,'en')})),
+  skills:d.groups.flatMap(group=>group.items),english:level,
+ };
 }

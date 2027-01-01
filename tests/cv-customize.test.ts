@@ -190,9 +190,9 @@ test('default output hands ordered editor fields to the builder and keeps privat
       assert.deepEqual(cover.skill_badges, ['React', 'C++']);
       assert.deepEqual(draft.groups[0].items, ['React', 'CSS']);
       assert.deepEqual(draft.groups[1].items, ['C++', 'Java', 'C']);
-      assert.deepEqual(draft.projects.map(p => p.details), [2, 1, 0, 3].map(i => 'Project detail ' + i));
-      assert.equal(draft.experience[0].details, 'Built React components.\nHelped users.');
-      assert.equal(draft.experience[1].details, 'Helped users.\nUsed React.');
+      assert.deepEqual(draft.projects.map(p => p.responsibilities), [2, 1, 0, 3].map(i => ['Project detail ' + i]));
+      assert.deepEqual(draft.experience[0].responsibilities, ['Built React components.','Helped users.']);
+      assert.deepEqual(draft.experience[1].responsibilities, ['Helped users.','Used React.']);
       assert.doesNotMatch(JSON.stringify(draft), /PRIVATE/);
       return bytes;
     },

@@ -34,11 +34,11 @@ test('editor maps only CV fields, keeps skill groups and isolates draft edits', 
     source_documents: { text: 'PRIVATE' }, declarations: 'PRIVATE',
   };
   const draft = draftFrom(raw);
-  assert.equal(draft.summary, raw.summary);
-  assert.equal(draftFrom(raw, 'pt').summary, raw.summary);
+  assert.deepEqual(draft.summary, [raw.summary]);
+  assert.deepEqual(draftFrom(raw, 'pt').summary, [raw.summary]);
   assert.equal(draft.grade, 'Average: 8.1/10');
   assert.deepEqual(draft.groups[0].items, ['React', 'CSS']);
-  assert.equal(draft.projects[0].details, 'One\nTwo');
+  assert.deepEqual(draft.projects[0].responsibilities, ['One','Two']);
   assert.equal(draft.email, raw.email);
   assert.doesNotMatch(JSON.stringify(draft), /PRIVATE/);
   draft.groups[0].items.push('Vue');
@@ -53,9 +53,9 @@ test('language drafts keep matching content and independent editable fields', ()
     en:{experience:[{role:'Intern', notes:'PRIVATE'}], projects:[{name:'Demo',salary:'PRIVATE'}]},
   };
   const en = draftFrom(raw), pt = draftFrom(raw, 'pt');
-  assert.equal(en.summary, 'English');
-  assert.equal(pt.summary, 'Resumo. Inglês fluente.');
-  assert.equal(pt.headline, 'Engenharia');
+  assert.deepEqual(en.summary, ['English']);
+  assert.deepEqual(pt.summary, ['Resumo. Inglês fluente.']);
+  assert.deepEqual(pt.headline, ['Engenharia']);
   assert.equal(en.experience[0].role, 'Intern');
   assert.equal(pt.experience[0].role, 'Estágio');
   assert.doesNotMatch(JSON.stringify(en), /PRIVATE/);
@@ -72,19 +72,21 @@ test('summary supports Markdown without active HTML, embeds or unsafe links', ()
   assert.doesNotMatch(attack, /<svg|<img|href="(?:javascript:|\/admin)/);
 });
 
-test('the CV emphasizes only the first two prose lines and preserves Markdown structure', () => {
-  const summary = renderCvSummary('Built a **dashboard**.\nLaunched **five sites**.\nWorked on APIs.\n\n- Wrote tests');
-  assert.deepEqual(summary.lead, ['Built a <strong>dashboard</strong>.', 'Launched <strong>five sites</strong>.']);
-  assert.match(summary.body, /<p>Worked on APIs\.<\/p>/);
-  assert.match(summary.body, /<li>Wrote tests<\/li>/);
-
-  const separated = renderCvSummary('First line\n\nSecond line\n\nThird line');
-  assert.deepEqual(separated.lead, ['First line', 'Second line']);
-  assert.match(separated.body, /<p>Third line<\/p>/);
-
-  const literal = renderCvSummary('**Opened\non the next line**\n<iframe>\n\n- Wrote tests');
-  assert.deepEqual(literal.lead, ['<strong>Opened<br>\non the next line</strong>', '&lt;iframe&gt;']);
-  assert.match(literal.body, /<li>Wrote tests<\/li>/);
+test('the CV emphasizes the first two Knowledge entries and preserves multiline Markdown', () => {
+  const summary = renderCvSummary(['Built a **dashboard**.\nContinuation.', 'Launched **five sites**.', 'Worked on APIs.\n\n- Wrote tests']);
+  assert.equal(summary.lead.length,2);
+  assert.match(summary.lead[0], /Built a <strong>dashboard<\/strong>\.<br>/);
+  assert.match(summary.lead[0], /Continuation/);
+  assert.match(summary.lead[1], /Launched <strong>five sites<\/strong>/);
+  assert.equal(summary.body.length,1);
+  assert.match(summary.body[0], /<p>Worked on APIs\.<\/p>/);
+  assert.match(summary.body[0], /<li>Wrote tests<\/li>/);
+  const literal = renderCvSummary(['**Opened\non the next line**', '<iframe>', '- Wrote tests']);
+  assert.match(literal.lead[0], /<strong>Opened<br>\non the next line<\/strong>/);
+  assert.match(literal.lead[1], /&lt;iframe&gt;/);
+  assert.match(literal.body[0], /<li>Wrote tests<\/li>/);
+  const isolated=renderCvSummary(['**Unclosed', 'Next**']);
+  assert.doesNotMatch(isolated.lead.join(''), /<strong>/);
 });
 
 test('draft web links reject credentials and executable protocols', () => {

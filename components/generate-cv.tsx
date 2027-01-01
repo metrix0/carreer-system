@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ChevronUp, FileText, Mail, Printer, X } from 'lucide-react';
-import { draftFrom, type Draft } from '@/app/cv/draft';
+import { type Draft } from '@/app/cv/draft';
+import {cvProfiles,cvGenerationProfile} from '@/app/cv/knowledge';
 import { printDocument, type CvPrintWindow } from '@/app/cv/print-frame';
 import type { Job } from '@/lib/board';
 import { supabase } from '@/lib/supabase';
@@ -68,21 +69,14 @@ function Generator({ jobs, close }: { jobs: Job[]; close: () => void }) {
     setFailed(false);
     async function load() {
       try {
-        if (!source) {
-          const editor = await supabase.rpc('get_cv_editor').abortSignal(signal);
-          if (signal.aborted) return;
-          if (editor.error) throw new Error();
-          const draft = draftFrom(editor.data);
-          if (!draft.name) throw new Error();
-          setSource({ draft, editor: editor.data, revision: editor.data.updated_at });
-        } else {
-          const base = await supabase.rpc('get_cv_profile').abortSignal(signal);
-          if (signal.aborted) return;
-          if (base.error) throw new Error();
-          const profile = approvedProfile(base.data, 'en');
-          if (profile.cv.updatedAt !== source.revision) throw new Error();
-          setSource({ ...source, profile });
-        }
+        const editor = await supabase.rpc('get_cv_source').abortSignal(signal);
+        if (signal.aborted) return;
+        if (editor.error) throw new Error();
+        const snapshot=cvProfiles(editor.data);
+        const draft=snapshot.profile.en;
+        if(!draft.name)throw new Error();
+        setSource({draft,editor:editor.data,revision:snapshot.updatedAt,profile:approvedProfile(cvGenerationProfile(snapshot),'en')});
+
       } catch { if (!signal.aborted) setFailed(true); }
     }
     void load();
@@ -215,7 +209,7 @@ function Generator({ jobs, close }: { jobs: Job[]; close: () => void }) {
         </div>
         {!withLetter && source && <div className={s.saved}>
           <strong>{source.draft.name}</strong>
-          {source.draft.headline && <span>{source.draft.headline}</span>}
+          {source.draft.headline.some(Boolean) && <span>{source.draft.headline.filter(Boolean).join(' | ')}</span>}
           <p>Your saved CV, in its original order.</p>
         </div>}
         {withLetter && <>

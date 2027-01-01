@@ -1,4 +1,5 @@
-import { draftFrom, type Draft } from '../../app/cv/draft';
+import { draftFrom, draftPeriod, type Draft } from '../../app/cv/draft';
+import { cvProfiles } from '../../app/cv/knowledge';
 import type { customize } from './content';
 import { Failure, type ApprovedProfile, type Locale } from './profile';
 
@@ -16,16 +17,17 @@ export function printInput(editor: unknown, profile: ApprovedProfile, selection:
   if (locale !== 'en') throw new Failure(422, 'builder_locale_unavailable');
   if (!editor || typeof editor !== 'object' || !('updated_at' in editor) ||
       editor.updated_at !== profile.cv.updatedAt) throw new Failure(409, 'inputs_changed');
-  const draft = draftFrom(editor);
+  const draft = 'source' in editor ? cvProfiles(editor).profile.en : draftFrom(editor);
+  const sameRows=(a:string[],b:string[])=>a.length===b.length&&a.every((value,i)=>value===b[i]);
   const { cv, cover_page } = selection.content;
   const base = profile.cv;
   if (!draft.name || draft.name !== base.name || draft.projects.length !== base.projects.length ||
       draft.experience.length !== base.experience.length ||
       draft.projects.some((p, i) => p.name !== base.projects[i].name ||
-        p.description !== base.projects[i].description || p.stack !== base.projects[i].stack.join(', ')) ||
+        p.description !== base.projects[i].description || !sameRows(p.stack,base.projects[i].stack)) ||
       draft.experience.some((e, i) => e.role !== base.experience[i].role ||
-        e.period !== base.experience[i].period || e.employer !== base.experience[i].employer ||
-        e.details !== base.experience[i].responsibilities.join('\n'))) {
+        draftPeriod(e.dates,'en') !== base.experience[i].period || e.employer !== base.experience[i].employer ||
+        !sameRows(e.responsibilities,base.experience[i].responsibilities))) {
     throw new Failure(409, 'builder_profile_mismatch');
   }
   const priority = new Map(selection.parameters.skill_order.map((label, i) => [label, i]));
@@ -44,7 +46,7 @@ export function printInput(editor: unknown, profile: ApprovedProfile, selection:
       photo: '',
       projects: selection.projectIndices.map(i => draft.projects[i]),
       experience: selection.experienceIndices.map((i, position) => ({
-        ...draft.experience[i], details: cv.experience[position].responsibilities.join('\n'),
+        ...draft.experience[i], responsibilities: cv.experience[position].responsibilities,
       })),
     },
   };

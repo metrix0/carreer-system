@@ -4,11 +4,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const stamp = '2026-04-19T10:00:00Z';
 const profile = {
-  version: 1, updated_at: stamp, name: 'Alex Rivera', summary: 'I build accessible web applications.',
-  skills: ['CSS', 'React', 'TypeScript'], groups: { frontend: ['CSS','React'], programming: ['TypeScript'] },
-  experience: [{ role: 'Engineer', responsibilities: ['Built accessible forms.'] }],
-  projects: [{ name: 'Trip planner', description: 'I designed a trip planner for cyclists.' }],
-  education: [{ course: 'Computer Science' }],
+  updated_at:stamp, revision:'synthetic', source:{
+    candidate:'Alex Rivera', background:{summary:['I build accessible web applications.','Other achievement.'],headline:['Engineer','Applied AI']},
+    employment_history:[{role:'Engineer',start_date:'2026',responsibilities:['Built accessible forms.']}],
+    projects:[{name:'Trip planner',description:'I designed a trip planner for cyclists.'}],
+    education_history:[{course:'Computer Science',start_date:'2023'}],
+    skills:[{label:'Frontend',items:['CSS','React'],limits:{cv:2}},{label:'Programming',items:['TypeScript'],limits:{cv:1}}],
+    cv_usage:{limits:{cv:{summary:2,headline:2,employment_history:1,education_history:1,projects:1}}}
+  }
 };
 const job = { id:'11111111-1111-4111-8111-111111111111',source_key:'example', company:'Northline',
   position:'Frontend Developer', importance:5, requirements:'React and CSS', outcome:'active', stage:'discovered',
@@ -31,7 +34,7 @@ async function check(browser, width) {
       return route.fulfill({path,headers:{'x-frame-options':'DENY','x-content-type-options':'nosniff'}});
     }
     const table=url.pathname.replace('/rest/v1/','');
-    if(['rpc/get_cv_profile','rpc/get_cv_editor'].includes(table))return route.fulfill({json:profile});
+    if(table==='rpc/get_cv_source')return route.fulfill({json:profile});
     if(req.method()==='GET'){
       if(table==='applications' && url.searchParams.has('id'))return route.fulfill({json:[{description:'Build interfaces for passengers.'}]});
       if(['applications','dashboard_jobs'].includes(table))return route.fulfill({json:[job]});

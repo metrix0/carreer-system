@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Dependencies, Reader } from './api';
 import { Failure } from './profile';
+import {cvProfiles,cvGenerationProfile} from '../../app/cv/knowledge';
 
 export function authenticateOwner(url: string, publishableKey: string, version: 1 | 2): Dependencies['authenticate'] {
   return async (token): Promise<Reader> => {
@@ -21,14 +22,18 @@ export function authenticateOwner(url: string, publishableKey: string, version: 
         return result.data;
       },
       async getProfile(locale) {
-        const result = version === 1 ? await client.rpc('get_cv_profile') :
+        const result = version === 1 ? await client.rpc('get_cv_source') :
           await client.rpc('get_cv_profile_v2', { p_locale: locale });
         if (result.error?.code === '42501') throw new Failure(403, 'owner_required');
-        if (result.error || result.data?.version !== version) throw new Failure(503, 'profile_unavailable');
+        if (result.error || !result.data) throw new Failure(503, 'profile_unavailable');
+        if(version===1){
+          try{return cvGenerationProfile(cvProfiles(result.data));}catch{throw new Failure(503,'profile_unavailable');}
+        }
+        if(result.data.version!==version)throw new Failure(503,'profile_unavailable');
         return result.data;
       },
       async getEditor() {
-        const result = await client.rpc('get_cv_editor');
+        const result = await client.rpc(version===1?'get_cv_source':'get_cv_editor');
         if (result.error?.code === '42501') throw new Failure(403, 'owner_required');
         if (result.error || !result.data) throw new Failure(503, 'builder_unavailable');
         return result.data;

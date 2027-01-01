@@ -242,7 +242,8 @@ html:has(.page) { scrollbar-gutter: auto; }
   font-size: 14px;
   line-height: 1.46;
 }
-.summary .summaryLead p + p { margin-top: 3px; }
+.summaryLead > .summaryRow + .summaryRow { margin-top: 3px; }
+.summaryRow > * + * { margin-top: 5px; }
 .summary .summaryLead strong { color: var(--cv-bronze); }
 .summary :is(ul,ol) { padding-left: 22px; }
 .summary pre { white-space: pre-wrap; }
@@ -256,7 +257,7 @@ html:has(.page) { scrollbar-gutter: auto; }
 .positionTitle span { color: var(--cv-muted); font-size: 11px; }
 .position strong, .project strong { font: 700 16px/1.16 var(--cv-display); letter-spacing: -.02em; }
 .period { flex-shrink: 0; max-width: 30%; color: var(--cv-bronze); font-size: 11px; font-weight: 600; text-align: right; }
-.bullet { margin: 2.5px 0 0; padding-left: 13px; position: relative; break-inside: avoid; }
+.bullet { white-space: pre-line; margin: 2.5px 0 0; padding-left: 13px; position: relative; break-inside: avoid; }
 .bullet::before { content: "•"; color: var(--cv-bronze); position: absolute; left: 1px; }
 .stack { margin-top: 4px; color: var(--cv-bronze); font-size: 11px; font-weight: 600; }
 .footer { display: block; border-top: 1px solid var(--cv-line); margin-top: 18px; padding-top: 9px; font-size: 11px; break-inside: avoid; }
@@ -343,3 +344,8 @@ html:has(.page) { scrollbar-gutter: auto; }
 .savePanel a{color:var(--blue);font-size:12px;margin-left:auto}
 .savePanel [role=alert]{color:#a8293c;flex-basis:100%}
 .printFrame{position:fixed;top:0;left:-10000px;width:816px;height:1056px;border:0}
+
+/* Markdown rows share the existing list controls; each has its own formatting toolbar. */
+.formatLabel { margin-right: auto !important; }
+.line > .field { min-width: 0; }
+.line > .field textarea { min-height: 40px; }

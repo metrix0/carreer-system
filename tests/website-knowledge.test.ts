@@ -7,7 +7,7 @@ test('website limits use source order without identity allowlists and exclude pr
  employment_history:[{employer:'New company',role:'Developer',responsibilities:['Built apps'],manager:'Private'},{employer:'Other'}],
  skills:[{label:'Frontend',items:['React','CSS','invalid@example.org'],limits:{website:3,cv:3}},{label:'Other',items:['private'],limits:{website:0,cv:0}}],contact:{recruitment_email:'private'},location:{country:'Brazil',city:'Example',state:'SP'},cv_usage:{limits:{website:limits}}};
  const used=websiteUsedPaths(data);
- assert.deepEqual([...used].sort(),['background.headline.0','background.summary.0','education_history.0.course','education_history.0.institution','education_history.0.period','employment_history.0.employer','employment_history.0.responsibilities','employment_history.0.role','location.city','location.country','location.state','skills.0.items.0','skills.0.items.1','skills.0.label']);
+ assert.deepEqual([...used].sort(),['background.headline.0','background.summary.0','education_history.0.course','education_history.0.institution','education_history.0.period','employment_history.0.employer','employment_history.0.responsibilities.0','employment_history.0.role','location.city','location.country','location.state','skills.0.items.0','skills.0.items.1','skills.0.label']);
  assert.equal(publicProfile(data,'en').jobs[0][0],'New company');
  assert.doesNotMatch(JSON.stringify(publicProfile(data,'en')),/Private|invalid@example/);
  const limited=websiteUsedPaths({...data,skills:[{...data.skills[0],limits:{website:1,cv:1}}],cv_usage:{limits:{website:{employment_history:0,education_history:0}}}});
