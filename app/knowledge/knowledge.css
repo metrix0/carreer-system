@@ -6,7 +6,7 @@
 .k-panel,.k-layout aside,.k-child{min-width:0;overflow-wrap:anywhere}
 .k-layout nav{gap:3px;margin:14px 0}
 .k-layout nav button,.k-search{justify-content:flex-start;color:#4a5871;border:1px solid transparent;background:none;gap:10px}
-.k-layout nav button:first-child{margin-bottom:8px;background:#eef2ff;color:#3455c1;border-color:#d5defe}
+.k-layout nav button:first-child{margin-bottom:4px}
 .k-layout nav button:last-child{margin-top:8px}
 .k-layout nav button span{margin-left:auto;font-size:11px;opacity:.85}
 .k-layout nav button[aria-current=page],.k-layout nav button[aria-current=page]:hover{background:#3056d5;color:white;border-color:transparent}
@@ -71,3 +71,22 @@
 .k-cv-badge{font-size:10px;color:#3655b8;background:#e6edff;border:1px solid #d1dcfb;border-radius:5px;padding:1px 6px;font-weight:700;letter-spacing:.02em}
 .k-cv-link{display:flex;align-items:center;border:1px solid #d8e1f7;border-radius:6px;background:white}
 .k-cv-notice{display:flex;align-items:center;justify-content:space-between;padding:12px;color:var(--muted);font-size:13px}
+.k-cv-linked{font-size:10px;color:#536b9d;border:1px solid #d8e1f2;background:#f4f7fc;border-radius:5px;padding:1px 6px;font-weight:600;white-space:nowrap}
+.k-source-note{margin:0 0 3px}
+.k-records{display:grid;gap:10px}
+.k-record{background:#f8faff;border:1px solid #e2e8f2;border-radius:8px;padding:10px 12px}
+.k-record h3{font-size:13px;margin:0 0 5px;color:#263e67;line-height:1.35}
+.k-content .k-record .knowledge-fields>div{padding:3px 0}
+.k-tags{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0}
+.k-tags li{font-size:12px;border:1px solid #dfe7f3;background:#f2f5fa;border-radius:5px;padding:2px 7px;color:#344863}
+.k-salary{font-variant-numeric:tabular-nums;color:#263e67}
+.k-content .k-original{border:1px solid #e1e7f2;border-radius:6px;padding:3px 9px}
+.k-content .k-original summary{padding:4px 0;font-size:12px;color:var(--blue)}
+.k-content .k-original .knowledge-template{display:block;padding:7px 0}
+
+@media(max-width:780px){
+ .knowledge-page header{gap:8px;padding:10px 12px;flex-wrap:wrap}
+ .knowledge-page .brand{font-size:15px;gap:5px}
+ .knowledge-page header .nav-button{padding:0 7px;font-size:11px;gap:4px}
+ .k-layout nav button{min-height:38px}
+}

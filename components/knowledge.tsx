@@ -4,16 +4,16 @@ import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,Folder,
 import {supabase} from '@/lib/supabase';
 import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
 import KnowledgeField from './knowledge-value';
-import {cvProfiles,cvKnowledgeSections} from '@/app/cv/knowledge';
+import {cvProfiles,cvKnowledgeSections,cvLinkedKeys} from '@/app/cv/knowledge';
 import KnowledgeEditor,{FieldType,blank} from './knowledge-editor';
 
 const categories=[
   ['gather','Job preferences',ListChecks],
-  ['profile','Profile',UserRound],
-  ['experience','Work & skills',BriefcaseBusiness],
-  ['education','Education',GraduationCap],
-  ['answers','Application answers',MessageSquareText],
-  ['documents','Sources',FileText],
+  ['profile','Profile & contact',UserRound],
+  ['experience','Experience & skills',BriefcaseBusiness],
+  ['education','Education & languages',GraduationCap],
+  ['answers','Application guidance',MessageSquareText],
+  ['documents','Sources & metadata',FileText],
   ['other','Other knowledge',Folder],
   ['identity','Private identity',LockKeyhole]
 ] as const;
@@ -81,9 +81,9 @@ function Library(){
   if(!data)return <main className="k-status">{error?<><p role="alert">{error}</p><button onClick={reload}>Retry</button></>:'Loading knowledge…'}</main>;
   const searching=!!query.trim();
   const locked=group==='identity'&&!revealed;
-  const cvSections:KnowledgeSection[]=cv?cvKnowledgeSections(cv).map(s=>({...s,source:'cv'})):[];
+  const cvSections:KnowledgeSection[]=cv?cvKnowledgeSections(cv,data.knowledge).map(s=>({...s,source:'cv'})):[];
   const groups=categories.map(([id,name,Icon])=>({id,name,Icon,sections:[
-    ...sectionsFor(data,id),...cvSections.filter(s=>s.group===id),
+    ...sectionsFor(data,id).map(s=>cv&&id!=='identity'&&cvLinkedKeys.has(s.key)?{...s,cvLinked:true}:s),...cvSections.filter(s=>s.group===id),
   ]}));
   const current=groups.find(g=>g.id===group)!;
   const shown=searching?groups.flatMap(g=>g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
@@ -120,7 +120,7 @@ function Library(){
       <div className="k-search"><Search size={16}/><input type="search" disabled={!!draft} placeholder="Search knowledge" aria-label="Search knowledge"
         value={query} onChange={e=>{setQuery(e.target.value);setStatus('');}}/></div>
       <nav aria-label="Knowledge categories">
-        {groups.map(({id,name,Icon,sections})=><button key={id} disabled={!!draft} aria-current={!searching&&id===group?'page':undefined}
+        {groups.filter(g=>g.id!=='other'||g.sections.length||group==='other').map(({id,name,Icon,sections})=><button key={id} disabled={!!draft} aria-current={!searching&&id===group?'page':undefined}
           onClick={()=>{setGroup(id);setQuery('');setRevealed(false);setStatus('');}}>
           <Icon size={16}/>{name}{id!=='identity'&&<span>{sections.length}</span>}
         </button>)}
@@ -131,7 +131,7 @@ function Library(){
       <div className="k-heading">
         <div><h1>{searching?'Search results':current.name}</h1>
           {searching?<p>{shown.length} matching sections{!revealed&&' · Private identity hidden'}</p>
-            :group==='gather'?<p>Roles, compensation, work location and availability.</p>
+            :group==='gather'?<p>Roles, salary, location and work conditions.</p>
             :updated&&<p>Updated {new Date(updated).toLocaleDateString('en-GB')}</p>}
         </div>
         {!searching&&!draft&&!locked&&(group==='gather'?
@@ -140,6 +140,7 @@ function Library(){
       </div>
       {!draft&&!cv&&!cvError&&(searching||['gather','profile','experience','education'].includes(group))&&<p className="knowledge-note" role="status">Loading linked CV fields…</p>}
       {!draft&&cvError&&<div className="k-card k-cv-notice" role="alert">CV knowledge could not load. <button onClick={reload}>Retry</button></div>}
+      {!draft&&cv&&['profile','experience','education'].includes(group)&&!searching&&<p className="knowledge-note k-source-note">CV linked: shared Knowledge. CV: additional CV wording or facts.</p>}
       {status&&<p className="k-saved" role="status"><Check size={15}/> {status}</p>}
       {draft?<form className="k-card k-edit" autoComplete="off" onSubmit={e=>{e.preventDefault();void save();}}>
         <fieldset disabled={busy}>
@@ -164,8 +165,8 @@ function Library(){
         <button onClick={()=>setRevealed(true)}>Reveal identity</button></div>:<>
         {!searching&&revealed&&<button onClick={()=>setRevealed(false)}>Hide identity</button>}
         {shown.map((section,i)=><article className={'k-card'+(section.source==='cv'?' k-cv-card':'')} key={section.group+'/'+section.key+'/'+section.source+'/'+searching}>
-          <details open={searching||(group==='gather'&&section.source!=='cv')||(group!=='gather'&&section.source==='cv')||i===0}>
-            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{section.source==='cv'&&<span className="k-cv-badge">CV</span>}</summary>
+          <details open={searching||group==='gather'||section.source==='cv'||(i===0&&group!=='documents')}>
+            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{(section.source==='cv'||section.cvLinked)&&<span className={section.source==='cv'?'k-cv-badge':'k-cv-linked'} title={section.source==='cv'?'Additional CV content':'Shared with the CV'}>{section.source==='cv'?'CV':'CV linked'}</span>}</summary>
             <div className="k-content"><KnowledgeField value={section.value}/></div>
           </details>
           {section.source==='cv'?<a className="k-pencil k-cv-link" href="/cv">Edit CV ↗</a>:

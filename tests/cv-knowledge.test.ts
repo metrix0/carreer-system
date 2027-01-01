@@ -22,9 +22,9 @@ test('inherited Knowledge is live and save stores only explicit textual differen
 test('CV cards are categorized, localized, and cannot be written as duplicate Knowledge',()=>{
   const {profile}=cvProfiles(raw);
   const sections=cvKnowledgeSections(profile);
-  assert.deepEqual([...new Set(sections.map(s=>s.group))].sort(),['education','experience','gather','profile']);
+  assert.deepEqual([...new Set(sections.map(s=>s.group))].sort(),['education','experience','profile']);
   const summary=sections.find(s=>s.key==='cv_profile')!;
-  assert.deepEqual(summary.value,{en:{name:'Synthetic Candidate',summary:'English summary'},'pt-BR':{name:'Synthetic Candidate',summary:'Resumo'}});
+  assert.deepEqual(summary.value,{name:'Synthetic Candidate',summary:{en:'English summary','pt-BR':'Resumo'}});
   const data:CandidateKnowledge={updated_at:'2026-01-01',identity_updated_at:null,identity:{private:'hidden'},knowledge:{cv_overrides:{en:{summary:'saved'}},other:'value'}};
   assert.deepEqual(sectionsFor(data,'other').map(s=>s.key),['other']);
   const card:KnowledgeSection={...summary,source:'cv'};
@@ -39,4 +39,17 @@ test('malformed and private fields cannot leak into rendered overrides',()=>{
   assert.equal(result.en?.summary,'Approved');
   assert.deepEqual(result.en?.groups,[{label:'Web',items:['React']}]);
   assert.equal(result.pt,undefined);
+});
+
+test('shared canonical CV fields appear once, and only localized or new content becomes CV-specific evidence',()=>{
+ const example={...raw,phone:'123',headline:'Engineer',en:{experience:[{role:'Software engineer',employer:'Studio',period:'2025',responsibilities:['Built a test']}]},experience:[{role:'Developer',employer:'Studio',period:'2025',responsibilities:['Built a test']}],projects:[{name:'Demo',description:'Project',stack:['React']}],education:[{course:'Computer science',institution:'University',period:'2023–2027'}],average:'8.2'};
+ const {profile}=cvProfiles(example);
+ const knowledge={candidate:'Synthetic Candidate',contact:{phone:'123'},background:{en:'English summary',pt_br:'Resumo'},employment_history:example.experience,projects:example.projects,education_history:example.education,education:{average_self_reported_out_of_10:8.2},skills:{frontend:['React']}};
+ const sections=cvKnowledgeSections(profile,knowledge);
+ const profileCard=sections.find(s=>s.key==='cv_profile')!;
+ assert.deepEqual(profileCard.value,{headline:'Engineer'});
+ assert.deepEqual(sections.find(s=>s.key==='cv_experience')?.value,{en:[{entry:'Studio',role:'Software engineer'}]});
+ assert.equal(sections.some(s=>['cv_projects','cv_skills','cv_education','cv_qualifications'].includes(s.key)),false);
+ profile.en.groups[0].items.push('Vue');
+ assert.deepEqual(cvKnowledgeSections(profile,knowledge).find(s=>s.key==='cv_skills')?.value,{en:[{category:'Frontend',skills:['Vue']}]});
 });

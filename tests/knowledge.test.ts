@@ -54,3 +54,14 @@ test('contract salary targets display in Job preferences, not pay history, with 
  assert.equal(summary.value,'Software engineer');
  assert.deepEqual(fieldChange(modern,{...summary,value:'New summary'}).p_replacement,[{en:'New summary'}]);
 });
+
+test('new salary bands and undisclosed salary policy appear only in Job preferences',()=>{
+  const current:CandidateKnowledge={...data,knowledge:{compensation:{targets_gross_monthly:{clt_brl:[5000,7000]},target_policy:'Preferences',undisclosed_salary:'Allowed',current_pay:10},languages:{english:'Fluent'}}};
+  const pay=sectionsFor(current,'gather').find(s=>s.key==='compensation')!;
+  const historical=sectionsFor(current,'profile').find(s=>s.key==='compensation')!;
+  assert.deepEqual(pay.value,{targets_gross_monthly:{clt_brl:[5000,7000]},target_policy:'Preferences',undisclosed_salary:'Allowed'});
+  assert.deepEqual(historical.value,{current_pay:10});
+  assert.equal(sectionsFor(current,'profile').some(s=>s.key==='languages'),false);
+  assert.equal(sectionsFor(current,'education').some(s=>s.key==='languages'),true);
+  assert.deepEqual(fieldChange(current,{...pay,value:{targets_gross_monthly:{clt_brl:[6000,8000]},target_policy:'Preferences',undisclosed_salary:'Allowed'}}).p_replacement,[{targets_gross_monthly:{clt_brl:[6000,8000]},target_policy:'Preferences',undisclosed_salary:'Allowed',current_pay:10}]);
+});
