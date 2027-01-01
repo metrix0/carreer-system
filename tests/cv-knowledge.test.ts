@@ -7,7 +7,7 @@ const source={
  background:{en:'Canonical summary',headline:'Engineer'},location:{country:'Brazil'},
  languages:{english:'Fluent English',spanish:'None'},education:{average_self_reported_out_of_10:8.2,average_scale:10,expected_graduation_year:2027},
  education_history:[{cv_id:'degree',course:'Computer Science',institution:'University',period:'2023–27',status:'Studying'}],
- employment_history:[{cv_id:'job',role:'Engineer',employer:'Company',period:'2025',responsibilities:['Built a test'],evidence:'Private proof'}],
+ employment_history:[{cv_id:'job',role:'Engineer',employer:'Company',period:'2025',responsibilities:['Built a test'],stack:['Next.js'],integrations:['Example API'],evidence:'Private proof'}],
  projects:[{cv_id:'project',name:'Demo',description:'Example',responsibilities:['Built app'],stack:['React'],metrics:{current_candidate_confirmed:'1M transactions'}}],
  skills:{frontend:['React','TypeScript'],backend:['Node.js'],evidence:{source:'Unrelated'}},
  cv_usage:{translations:{pt:{'background.en':{hash:fingerprint('Canonical summary'),value:'Resumo canônico'}}}},
@@ -67,4 +67,13 @@ test('CV tags identify actual source fields rather than creating second cards',(
 test('conflicting edits to one factual field are not silently chosen',()=>{
  const drafts=structuredClone(snapshot.profile);drafts.en.name='One';drafts.pt.name='Two';
  assert.throws(()=>cvChanges(snapshot,drafts),/conflict/);
+});
+
+test('existing job stack and integrations render and edit through canonical Knowledge',()=>{
+ assert.equal(snapshot.profile.en.experience[0].stack,'Next.js');
+ assert.equal(snapshot.profile.pt.experience[0].integrations,'Example API');
+ const used=cvUsedPaths(source);assert.ok(used.has('employment_history.0.stack'));assert.ok(used.has('employment_history.0.integrations'));
+ const drafts=structuredClone(snapshot.profile);drafts.en.experience[0].integrations='Example API, Another API';
+ const change=cvChanges(snapshot,drafts);assert.deepEqual((change.employment_history as typeof source.employment_history)[0].integrations,['Example API','Another API']);
+ assert.deepEqual((change.employment_history as typeof source.employment_history)[0].stack,['Next.js']);
 });

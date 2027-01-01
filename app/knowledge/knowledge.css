@@ -85,3 +85,9 @@
  .k-layout nav button{min-height:38px}
 }
 
+/* Show CV use on ordinary section/record headers without duplicating facts. */
+.k-cv-badge{display:inline-flex;align-items:center;vertical-align:middle;margin-left:4px;line-height:1.35;white-space:nowrap}
+.k-card summary>.k-cv-badge{margin-left:1px}
+.k-content .k-tags li{margin:0}
+.k-content .k-tags .k-tag-cv{border-color:#ccdaf9;background:#f0f5ff}
+.k-content .k-original summary{padding:5px 0}

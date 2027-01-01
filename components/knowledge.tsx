@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,Folder,GraduationCap,ListChecks,LockKeyhole,MessageSquareText,Pencil,Plus,Search,UserRound} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
 import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
-import KnowledgeField from './knowledge-value';
+import KnowledgeField,{hasCvUse} from './knowledge-value';
 import {cvUsedPaths} from '@/app/cv/knowledge';
 import KnowledgeEditor,{FieldType,blank} from './knowledge-editor';
 
@@ -143,8 +143,8 @@ function Library(){
         <button onClick={()=>setRevealed(true)}>Reveal identity</button></div>:<>
         {!searching&&revealed&&<button onClick={()=>setRevealed(false)}>Hide identity</button>}
         {shown.map((section,i)=><article className="k-card" key={section.group+'/'+section.key+'/'+searching}>
-          <details open={searching||group==='gather'||i===0}>
-            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{section.group!=='identity'&&(used.has(section.key)||(['string','number','boolean'].includes(typeof section.value)&&used.has(section.key+'.en')))&&<span className="k-cv-badge" title="Used by CV">CV</span>}</summary>
+          <details open={searching||group==='gather'||i===0||section.group!=='identity'&&hasCvUse(used,section.key)}>
+            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{section.group!=='identity'&&hasCvUse(used,section.key)&&<span className="k-cv-badge" title="Contains fields used by CV">CV</span>}</summary>
             <div className="k-content"><KnowledgeField value={section.value} path={section.key} used={section.group==='identity'?undefined:used}/></div>
           </details>
           <button className="k-pencil" aria-label={'Edit '+section.title} onClick={()=>edit(section)}><Pencil size={13}/>Edit</button>

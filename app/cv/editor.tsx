@@ -237,6 +237,8 @@ export default function Editor({draft: d, change, jump}: Props) {
             <Field label={pt ? 'Período' : 'Dates'} value={item.period} change={period => patch({period})}/>
           </div>
           <Highlights text={item.details} change={details => patch({details})}/>
+          <Field label={pt ? 'Tecnologias' : 'Tech stack'} value={item.stack??''} change={stack => patch({stack})}/>
+          <Field label={pt ? 'Integrações' : 'Integrations'} value={item.integrations??''} change={integrations => patch({integrations})}/>
         </>}
       </Rows>
     </Section>

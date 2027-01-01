@@ -30,7 +30,7 @@ function put(source:Obj,path:string,value:Value){
 const scalars={name:'candidate',headline:'background.headline',summary:'background.en',
  phone:'contact.phone',email:'contact.recruitment_email',portfolio:'contact.portfolio',
  linkedin:'contact.linkedin',github:'contact.github'} as const;
-const rowFields={education_history:['course','institution','period'],employment_history:['role','employer','period','responsibilities'],projects:['name','description','url','responsibilities','stack']} as const;
+const rowFields={education_history:['course','institution','period'],employment_history:['role','employer','period','responsibilities','stack','integrations'],projects:['name','description','url','responsibilities','stack']} as const;
 const draftKeys={education_history:'education',employment_history:'experience',projects:'projects'} as const;
 type Selection={label:string;refs:{key:string;value:string}[]}[];
 type DraftRecord={ref?:string;metric?:string;[key:string]:string|undefined};
@@ -100,7 +100,7 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
     const value=row[key];mark(section+'.'+index+'.'+key,value);
     const translated=localized(source,locale,section+'.'+ref+'.'+key,value);
     if(key==='responsibilities')result.details=list(translated).join('\n');
-    else if(key==='stack')result.stack=list(translated).join(', ');
+    else if(key==='stack'||key==='integrations')result[key]=list(translated).join(', ');
     else result[key]=str(translated);
    }
    if(section==='projects'){
@@ -214,7 +214,7 @@ export function cvChanges(snapshot:ReturnType<typeof cvProfiles>,drafts:Record<L
      const value=str(row[form]);
      if(prior&&value===str(prior[form]))continue;
      if(!prior&&!fresh&&!value)continue;
-     const nextValue:Value=field==='responsibilities'?split(value):field==='stack'?value.split(',').map(str).filter(Boolean):value;
+     const nextValue:Value=field==='responsibilities'?split(value):(field==='stack'||field==='integrations')?value.split(',').map(str).filter(Boolean):value;
      const address=section+'.'+ref+'.'+field;
      if(touched.has(address)&&!same(touched.get(address),nextValue))throw Error('conflict');
      touched.set(address,nextValue);record[field]=nextValue;

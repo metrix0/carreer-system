@@ -50,7 +50,7 @@ export function draftFrom(value: unknown, locale: Locale = 'en') {
     education: base.education as (typeof base.education[number]&{ref?:string})[],
     experience: base.experience.map(({role, employer, period, responsibilities}) => ({
       role, employer, period, details: responsibilities.join('\n'),
-    })) as {role:string;employer:string;period:string;details:string;ref?:string}[],
+    })) as {role:string;employer:string;period:string;details:string;ref?:string;stack?:string;integrations?:string}[],
     projects: (Array.isArray(projects) ? projects : []).map(record).map(p => ({
       name: text(p.name), description: text(p.description), url: text(p.url),
       details: strings(p.responsibilities).join('\n'), stack: strings(p.stack).join(', '),

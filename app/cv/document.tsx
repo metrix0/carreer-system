@@ -70,6 +70,8 @@ function History({d}: {d: Draft}) {
         <div className={s.period}>{job.period}</div>
       </div>
       <Bullets text={job.details}/>
+      {job.stack && <div className={s.stack}>{job.stack}</div>}
+      {job.integrations && <div className={s.stack}>{d.locale==='pt'?'Integrações: ':'Integrations: '}{job.integrations}</div>}
     </div>)}
     {d.projects.map((project, i) => <div key={i} className={s.entry}>
       <div className={s.project}><strong><Link url={project.url}>{project.name}</Link></strong>
