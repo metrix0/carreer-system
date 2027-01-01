@@ -74,7 +74,7 @@ function History({d}: {d: Draft}) {
     {d.projects.map((project, i) => <div key={i} className={s.entry}>
       <div className={s.project}><strong><Link url={project.url}>{project.name}</Link></strong>
         {project.description && (project.name ? ' — ' : '') + project.description}</div>
-      <Bullets text={project.details}/>
+      <Bullets text={[project.details,project.metric].filter(Boolean).join("\n")}/>
       {project.stack && <div className={s.stack}>{project.stack}</div>}
     </div>)}
     {!!links.length && d.footer && <div className={s.footer}>{d.footer} {links.map((url, i) =>

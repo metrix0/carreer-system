@@ -4,7 +4,6 @@ import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,Folder,
 import {supabase} from '@/lib/supabase';
 import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
 import KnowledgeField from './knowledge-value';
-import {cvProfiles,cvKnowledgeSections,cvLinkedKeys} from '@/app/cv/knowledge';
 import KnowledgeEditor,{FieldType,blank} from './knowledge-editor';
 
 const categories=[
@@ -35,8 +34,6 @@ export default function Knowledge(){
 
 function Library(){
   const [data,setData]=useState<CandidateKnowledge>();
-  const [cv,setCv]=useState<ReturnType<typeof cvProfiles>['profile']>();
-  const [cvError,setCvError]=useState(false);
   const [attempt,setAttempt]=useState(0),[query,setQuery]=useState('');
   const [group,setGroup]=useState<Group>('gather'),[revealed,setRevealed]=useState(false);
   const [draft,setDraft]=useState<KnowledgeSection|null>(null);
@@ -55,36 +52,18 @@ function Library(){
     return ()=>{active=false;};
   },[attempt]);
   useEffect(()=>{
-    if(!data)return;
-    let active=true;
-    setCv(undefined);setCvError(false);
-    async function loadCV(){
-      try{
-        const result=await supabase.rpc('get_cv_knowledge');
-        if(result.error||!result.data)throw Error();
-        const parsed=cvProfiles(result.data);
-        if(active){setCv(parsed.profile);setCvError(false);}
-      }catch{if(active)setCvError(true);}
-    }
-    void loadCV();
-    return ()=>{active=false;};
-  },[data]);
-  useEffect(()=>{
     if(!draft)return;
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
     window.addEventListener('beforeunload',warn);
     return ()=>window.removeEventListener('beforeunload',warn);
   },[draft]);
   function reload(){
-    setDraft(null);setData(undefined);setCv(undefined);setCvError(false);setError('');setStatus('');setRevealed(false);setAttempt(n=>n+1);
+    setDraft(null);setData(undefined);setError('');setStatus('');setRevealed(false);setAttempt(n=>n+1);
   }
   if(!data)return <main className="k-status">{error?<><p role="alert">{error}</p><button onClick={reload}>Retry</button></>:'Loading knowledge…'}</main>;
   const searching=!!query.trim();
   const locked=group==='identity'&&!revealed;
-  const cvSections:KnowledgeSection[]=cv?cvKnowledgeSections(cv,data.knowledge).map(s=>({...s,source:'cv'})):[];
-  const groups=categories.map(([id,name,Icon])=>({id,name,Icon,sections:[
-    ...sectionsFor(data,id).map(s=>cv&&id!=='identity'&&cvLinkedKeys.has(s.key)?{...s,cvLinked:true}:s),...cvSections.filter(s=>s.group===id),
-  ]}));
+  const groups=categories.map(([id,name,Icon])=>({id,name,Icon,sections:sectionsFor(data,id)}));
   const current=groups.find(g=>g.id===group)!;
   const shown=searching?groups.flatMap(g=>g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
   const rules=data.knowledge.search_criteria??{};
@@ -138,9 +117,6 @@ function Library(){
           <button className="primary" onClick={()=>isRecord(rules)?edit({group:'gather',title:'New preference',key:'',value:''},true):edit(current.sections.find(s=>s.key==='search_criteria')!)}><Plus size={15}/>Add preference</button>:
           <button className="primary" onClick={()=>edit({group:group==='identity'?'identity':'other',key:'',title:'New entry',value:''},true)}><Plus size={15}/>Add entry</button>)}
       </div>
-      {!draft&&!cv&&!cvError&&(searching||['gather','profile','experience','education'].includes(group))&&<p className="knowledge-note" role="status">Loading linked CV fields…</p>}
-      {!draft&&cvError&&<div className="k-card k-cv-notice" role="alert">CV knowledge could not load. <button onClick={reload}>Retry</button></div>}
-      {!draft&&cv&&['profile','experience','education'].includes(group)&&!searching&&<p className="knowledge-note k-source-note">CV linked: shared Knowledge. CV: additional CV wording or facts.</p>}
       {status&&<p className="k-saved" role="status"><Check size={15}/> {status}</p>}
       {draft?<form className="k-card k-edit" autoComplete="off" onSubmit={e=>{e.preventDefault();void save();}}>
         <fieldset disabled={busy}>
@@ -164,13 +140,12 @@ function Library(){
       </form>:!searching&&locked?<div className="k-card k-lock"><LockKeyhole/><p>Identity details are hidden until you reveal them.</p>
         <button onClick={()=>setRevealed(true)}>Reveal identity</button></div>:<>
         {!searching&&revealed&&<button onClick={()=>setRevealed(false)}>Hide identity</button>}
-        {shown.map((section,i)=><article className={'k-card'+(section.source==='cv'?' k-cv-card':'')} key={section.group+'/'+section.key+'/'+section.source+'/'+searching}>
-          <details open={searching||group==='gather'||section.source==='cv'||(i===0&&group!=='documents')}>
-            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{(section.source==='cv'||section.cvLinked)&&<span className={section.source==='cv'?'k-cv-badge':'k-cv-linked'} title={section.source==='cv'?'Additional CV content':'Shared with the CV'}>{section.source==='cv'?'CV':'CV linked'}</span>}</summary>
+        {shown.map((section,i)=><article className="k-card" key={section.group+'/'+section.key+'/'+searching}>
+          <details open={searching||group==='gather'||(i===0&&group!=='documents')}>
+            <summary><ChevronRight size={15}/>{searching&&groups.find(g=>g.id===section.group)?.name+' · '}{section.title}{section.cvLinked&&<span className="k-cv-badge" title="Used by the CV">CV</span>}</summary>
             <div className="k-content"><KnowledgeField value={section.value}/></div>
           </details>
-          {section.source==='cv'?<a className="k-pencil k-cv-link" href="/cv">Edit CV ↗</a>:
-          <button className="k-pencil" aria-label={'Edit '+section.title} onClick={()=>edit(section)}><Pencil size={13}/>Edit</button>}
+          <button className="k-pencil" aria-label={'Edit '+section.title} onClick={()=>edit(section)}><Pencil size={13}/>Edit</button>
         </article>)}
         {!shown.length&&<p className="k-status">{searching?'No matching knowledge.':'No entries yet.'}</p>}
       </>}

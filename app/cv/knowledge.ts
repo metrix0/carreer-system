@@ -1,130 +1,142 @@
 import {draftFrom,type Draft,type Locale} from './draft';
 import type {KnowledgeValue} from '../../lib/knowledge';
 
-// Only factual/textual CV fields, never local photos or other presentation settings.
-export const cvKeys=['name','headline','phone','email','portfolio','linkedin','github','summary',
-  'languages','grade','groups','education','experience','projects'] as const;
-export type CvKey=typeof cvKeys[number];
-export type CvOverrides=Partial<Record<Locale,Partial<Pick<Draft,CvKey>>>>;
-const locales=['en','pt'] as const;
-const record=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
-const rowKeys={education:['course','institution','period'],experience:['role','employer','period','details'],projects:['name','description','url','details','stack']} as const;
-const keysEqual=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+type Doc=Record<string,KnowledgeValue>;
+const record=(v:unknown):Doc=>v&&typeof v==='object'&&!Array.isArray(v)?v as Doc:{};
+const rows=(v:unknown)=>Array.isArray(v)?v.map(record):[];
+const str=(v:unknown)=>typeof v==='string'?v:'';
+const list=(v:unknown)=>Array.isArray(v)?v.filter((s):s is string=>typeof s==='string'):[];
+const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+const localeKey=(locale:Locale)=>locale==='en'?'en':'pt_br';
+const localized=(v:unknown,locale:Locale)=>typeof v==='string'?v:str(record(v)[localeKey(locale)]??record(v).en??record(v).pt_br);
+const translated=(row:Doc,key:string,locale:Locale)=>locale==='en'?(row[key+'_en']??row[key]):row[key];
+const groups=[
+  ['frontend','Frontend','Frontend'],['backend','Backend','Backend'],['databases','Databases','Bancos de dados'],
+  ['programming_languages','Programming','Programação'],['tools_and_infrastructure','DevOps & tools','DevOps e ferramentas'],
+  ['integrations','Integrations','Integrações'],['ai_and_llms','AI & LLMs','IA e LLMs'],
+] as const;
+const skillsFor=(skills:Doc,locale:Locale):Draft['groups']=>{
+  const labels=record(skills.category_labels);
+  const defaults=groups.map(g=>g[0] as string);
+  const custom=list(skills.category_order).filter(k=>!defaults.includes(k)&&Array.isArray(skills[k]));
+  return [...new Set([...list(skills.category_order),...defaults,...custom])]
+    .filter(k=>[...defaults,...custom].includes(k)&&Array.isArray(skills[k])&&!list(skills.category_hidden).includes(k))
+    .map(key=>({knowledgeKey:key,label:localized(labels[key],locale)||groups.find(g=>g[0]===key)?.[locale==='en'?1:2]||key,
+      items:list(skills[key])}));
+};
+const cvKeys=['name','headline','phone','email','portfolio','linkedin','github','summary','languages','grade','groups','education','experience','projects'] as const;
+export function sameCvContent(a:Draft,b:Draft){return cvKeys.every(key=>equal(a[key],b[key]));}
 
-// Use strict allowlists at every level when reading owner-provided saved content.
-export function readCvOverrides(value:unknown):CvOverrides {
-  const result:CvOverrides={};
-  for(const locale of locales){
-    const raw=record(record(value)[locale]);
-    const clean:Record<string,unknown>={};
-    for(const key of cvKeys){
-      const v=raw[key];
-      if(key==='groups'){
-        if(Array.isArray(v)&&v.every(g=>typeof record(g).label==='string'&&Array.isArray(record(g).items)&&
-          (record(g).items as unknown[]).every(s=>typeof s==='string')))
-          clean[key]=v.map(g=>({label:record(g).label,items:record(g).items}));
-      }else if(key==='education'||key==='experience'||key==='projects'){
-        if(Array.isArray(v)&&v.every(row=>rowKeys[key].every(k=>typeof record(row)[k]==='string')))
-          clean[key]=v.map(row=>Object.fromEntries(rowKeys[key].map(k=>[k,record(row)[k]])));
-      }else if(typeof v==='string')clean[key]=v;
-    }
-    if(Object.keys(clean).length)result[locale]=clean;
-  }
-  return result;
+function fromKnowledge(k:Doc,stamp:string,locale:Locale):Draft{
+  const contact=record(k.contact),location=record(k.location),education=record(k.education),languages=record(k.languages);
+  const visible=(key:string)=>rows(k[key]).map((row,knowledgeId):Doc&{knowledgeId:number}=>({...row,knowledgeId})).filter(r=>r.include_in_cv!==false);
+  const schools=visible('education_history'),jobs=visible('employment_history'),projects=visible('projects');
+  const period=(v:unknown)=>locale==='en'?str(v).replace(/atual$/i,'present'):str(v);
+  const draft:Draft=draftFrom({version:1,updated_at:stamp,name:k.candidate,headline:localized(k.headline,locale),
+    summary:localized(k.background,locale),phone:contact.phone,email:contact.recruitment_email,portfolio:contact.portfolio,
+    linkedin:contact.linkedin,github:contact.github,country:location.country,average:String(education.average_self_reported_out_of_10??'')},locale);
+  const english=str(languages.english);
+  return {...draft,groups:skillsFor(record(k.skills),locale),
+    languages:/^fluente\b|^fluent\b/i.test(english)?(locale==='en'?'Fluent English':'Inglês fluente'):english,
+    education:schools.map(r=>({knowledgeId:r.knowledgeId,course:str(translated(r,'course',locale)),institution:str(r.institution),period:period(r.period)})),
+    experience:jobs.map(r=>({knowledgeId:r.knowledgeId,role:str(translated(r,'role',locale)),employer:str(r.employer),period:period(r.period),
+      details:list(translated(r,'responsibilities',locale)).join('\n')})),
+    projects:projects.map(r=>({knowledgeId:r.knowledgeId,name:str(r.name),description:str(translated(r,'description',locale)),url:str(r.url),
+      details:list(translated(r,'responsibilities',locale)).join('\n'),stack:list(r.stack).join(', '),...(str(record(r.metrics).current_candidate_confirmed)?{metric:str(record(r.metrics).current_candidate_confirmed)}:{})}))};
 }
-
 export function cvProfiles(raw:unknown){
-  const base={en:draftFrom(raw,'en'),pt:draftFrom(raw,'pt')};
-  // [] means no existing field; [{}] means it exists and is empty. Preserve CAS.
-  const expected=record(raw).cv_override_expected;
-  if(!Array.isArray(expected)||expected.length>1)throw Error('Invalid saved CV revision');
-  const overrides=readCvOverrides(expected[0]);
-  const profile={en:{...base.en,...overrides.en},pt:{...base.pt,...overrides.pt}};
-  return {base,profile,expected};
+  const response=record(raw),knowledge=record(response.knowledge),expected=str(response.revision),stamp=str(response.updated_at);
+  if(!expected||!Number.isFinite(Date.parse(stamp)))throw Error('Invalid Knowledge revision');
+  return {knowledge,expected,profile:{en:fromKnowledge(knowledge,stamp,'en'),pt:fromKnowledge(knowledge,stamp,'pt')}};
 }
 
-// Keep only explicit differences from Knowledge (including intentionally empty fields).
-export function cvOverrides(base:Record<Locale,Draft>,drafts:Record<Locale,Draft>):CvOverrides{
-  const result:Record<string,unknown>={};
-  for(const locale of locales){
-    const values=Object.fromEntries(cvKeys.filter(key=>!keysEqual(base[locale][key],drafts[locale][key]))
-      .map(key=>[key,drafts[locale][key]]));
-    if(Object.keys(values).length)result[locale]=values;
+const mappings={
+  education:{key:'education_history',fields:{course:'course',institution:'institution',period:'period'}},
+  experience:{key:'employment_history',fields:{role:'role',employer:'employer',period:'period',details:'responsibilities'}},
+  projects:{key:'projects',fields:{name:'name',description:'description',url:'url',details:'responsibilities',stack:'stack'}}
+} as const;
+type RowKey=keyof typeof mappings;
+const translatedFields=new Set(['course','role','description','responsibilities']);
+const split=(v:string,separator:RegExp)=>v.split(separator).map(s=>s.trim()).filter(Boolean);
+function updateRows(k:Doc,key:RowKey,before:Draft,after:Draft,locale:Locale):KnowledgeValue{
+  const {key:storage,fields}=mappings[key];
+  const original=rows(k[storage]);
+  const seen=new Set<number>();
+  const next=after[key].map(row=>{
+    const id=row.knowledgeId;
+    if(id!==undefined&&(!original[id]||seen.has(id)))throw Error('Invalid Knowledge row');
+    if(id!==undefined)seen.add(id);
+    const old=before[key].find(r=>r.knowledgeId===id&&id!==undefined);
+    const result={...(id===undefined?{}:original[id])};
+    for(const [field,target] of Object.entries(fields)){
+      const v=str((row as unknown as Doc)[field]);
+      if(old&&v===(old as unknown as Doc)[field])continue;
+      const value=field==='details'?split(v,/\n/):field==='stack'?split(v,/,/):field==='period'?v.replace(/present$/i,'atual'):v;
+      // Shared facts are saved once. Only genuinely language-specific wording is translated.
+      const localizedKey=locale==='en'&&translatedFields.has(target)?target+'_en':target;
+      if(id===undefined&&localizedKey!==target)result[target]=value;
+      result[localizedKey]=value;
+    }
+    if(key==='projects'&&'metric' in row&&row.metric!==((old as Draft['projects'][number]|undefined)?.metric))result.metrics={...record(result.metrics),current_candidate_confirmed:row.metric??''};
+    return result;
+  });
+  // Removing a CV row hides it from the CV; it never deletes the candidate's evidence.
+  original.forEach((row,i)=>{if(!seen.has(i))next.push({...row,include_in_cv:false});});
+  return next;
+}
+function updateSkills(k:Doc,before:Draft,after:Draft,locale:Locale){
+  const skills={...record(k.skills)},labels={...record(skills.category_labels)};
+  const order:string[]=[];
+  for(const group of after.groups){
+    const key=group.knowledgeKey||('custom_'+group.label.trim().toLowerCase().replace(/[^a-z0-9]+/g,'_'));
+    if(!group.label.trim()||order.includes(key)||(!group.knowledgeKey&&Object.hasOwn(skills,key)))throw Error('Choose a unique skill category name');
+    order.push(key);
+    const former=before.groups.find(g=>g.knowledgeKey===key);
+    if(!former||!equal(group.items,former.items))skills[key]=[...new Set(group.items.map(s=>s.trim()).filter(Boolean))];
+    if(!former||group.label!==former.label)labels[key]={...record(labels[key]),[localeKey(locale)]:group.label};
   }
-  return readCvOverrides(result);
+  skills.category_hidden=[...new Set([...list(skills.category_hidden),...before.groups.flatMap(g=>g.knowledgeKey&&!order.includes(g.knowledgeKey)?[g.knowledgeKey]:[])])];
+  skills.category_labels=labels;
+  skills.category_order=order;
+  return skills;
 }
 
-export function sameCvContent(a:Draft,b:Draft){return cvKeys.every(key=>keysEqual(a[key],b[key]));}
-
-// Knowledge is canonical. Mark inherited fields in place and show only additional
-// CV wording/selection where it differs, instead of repeating whole records.
-export const cvLinkedKeys=new Set(['candidate','contact','background','employment_history','projects','skills','education_history','education','languages']);
-const normal=(v:unknown)=>typeof v==='string'?v.trim().replace(/\s+/g,' ').toLocaleLowerCase():v;
-const equal=(a:unknown,b:unknown)=>keysEqual(normal(a),normal(b));
-const meaningful=(v:unknown)=>v!==''&&v!==null&&v!==undefined&&(!Array.isArray(v)||v.length>0)&&
-  (typeof v!=='object'||Array.isArray(v)||Object.keys(v as object).length>0);
-const compact=(values:Record<string,KnowledgeValue>)=>Object.fromEntries(Object.entries(values).filter(([,v])=>meaningful(v)));
-const records=(v:unknown)=>Array.isArray(v)?v.map(record):[];
-const str=(value:unknown)=>typeof value==='string'?value:'';
-const lines=(v:unknown)=>Array.isArray(v)?v.filter(x=>typeof x==='string').join('\n'):'';
-const title=(v:unknown)=>String(normal(v)??'');
-
-function pair(en:KnowledgeValue,pt:KnowledgeValue):KnowledgeValue{
-  if(keysEqual(en,pt))return en;
-  // Shared profile fields appear only once; distinct localized wording stays labeled.
-  if(!Array.isArray(en)&&!Array.isArray(pt)&&en&&pt&&typeof en==='object'&&typeof pt==='object'){
-    return compact(Object.fromEntries([...new Set([...Object.keys(en),...Object.keys(pt)])].map(key=>{
-      const e=en[key],p=pt[key];
-      return [key,keysEqual(e,p)?e:compact({en:e??null,'pt-BR':p??null})];
-    })));
+export function cvChanges(snapshot:ReturnType<typeof cvProfiles>,drafts:Record<Locale,Draft>):Doc{
+  const {knowledge:k,profile}=snapshot;
+  const patch:Doc={};
+  const changed=(l:Locale,key:typeof cvKeys[number])=>!equal(drafts[l][key],profile[l][key]);
+  const shared=(key:typeof cvKeys[number])=>{
+    const en=changed('en',key),pt=changed('pt',key);
+    if(en&&pt&&!equal(drafts.en[key],drafts.pt[key]))throw Error('conflicting-languages');
+    return en?'en':pt?'pt':null;
+  };
+  const name=shared('name');if(name)patch.candidate=drafts[name].name;
+  for(const [field,storage] of [['headline','headline'],['summary','background']] as const){
+    const value={...record(k[storage])};
+    for(const l of ['en','pt'] as const)if(changed(l,field))value[localeKey(l)]=drafts[l][field];
+    if(changed('en',field)||changed('pt',field))patch[storage]=value;
   }
-  return compact({en,'pt-BR':pt});
-}
-function difference(value:string,canonical:unknown):string{return equal(value,canonical)?'':value;}
-function rowDifference(row:Record<string,string>,mapping:Record<string,unknown>,identity:string):Record<string,KnowledgeValue>|null{
-  const changed=compact(Object.fromEntries(Object.entries(mapping).map(([key,known])=>[key,difference(row[key]??'',known)])));
-  if(!Object.keys(changed).length)return null;
-  return {...(identity?{entry:identity}:{}),...changed};
-}
-
-export function cvKnowledgeSections(profile:Record<Locale,Draft>,knowledge:Record<string,KnowledgeValue>={}){
-  const contact=record(knowledge.contact),background=record(knowledge.background);
-  const jobs=records(knowledge.employment_history),projects=records(knowledge.projects),education=records(knowledge.education_history);
-  const skills=record(knowledge.skills),languages=record(knowledge.languages),academic=record(knowledge.education);
-  const locale=(select:(d:Draft)=>KnowledgeValue):KnowledgeValue=>pair(select(profile.en),select(profile.pt));
-  const uniqueSkills=Object.values(skills).filter(Array.isArray).flat().filter((v):v is string=>typeof v==='string');
-  const sections=[
-    {group:'profile',key:'cv_profile',title:'CV profile & wording',value:locale(d=>compact({
-      name:difference(d.name,knowledge.candidate),headline:d.headline,summary:difference(d.summary,background[d.locale==='en'?'en':'pt_br']),
-      phone:difference(d.phone,contact.phone),email:difference(d.email,contact.recruitment_email),
-      portfolio:difference(d.portfolio,contact.portfolio),linkedin:difference(d.linkedin,contact.linkedin),github:difference(d.github,contact.github),
-    }))},
-    {group:'experience',key:'cv_experience',title:'CV-specific work descriptions',value:locale(d=>d.experience.flatMap<KnowledgeValue>(row=>{
-      const matching=jobs.filter(j=>title(j.employer)===title(row.employer)&&row.employer);
-      const known=matching.length===1?matching[0]:undefined;
-      return known?[rowDifference(row,{role:known.role,employer:known.employer,period:known.period,details:lines(known.responsibilities)},row.employer)].filter((v):v is NonNullable<typeof v>=>v!==null):[row];
-    }))},
-    {group:'experience',key:'cv_projects',title:'CV-specific project descriptions',value:locale(d=>d.projects.flatMap<KnowledgeValue>(row=>{
-      const matching=projects.filter(p=>title(p.name)===title(row.name)&&row.name);
-      const known=matching.length===1?matching[0]:undefined;
-      const stack=Array.isArray(known?.stack)?known.stack.join(', '):'';
-      return known?[rowDifference(row,{name:known.name,description:known.description,url:known.url??'',details:lines(known.responsibilities),stack},row.name)].filter((v):v is NonNullable<typeof v>=>v!==null):[row];
-    }))},
-    {group:'experience',key:'cv_skills',title:'Skills listed only in CV',value:locale(d=>d.groups.flatMap(g=>{
-      const newSkills=g.items.filter(item=>!uniqueSkills.some(v=>equal(item,v)));
-      return newSkills.length?[{category:g.label,skills:newSkills}]:[];
-    }))},
-    {group:'education',key:'cv_education',title:'CV-specific education & languages',value:locale(d=>{
-      const list=d.education.flatMap<KnowledgeValue>(row=>{
-        const matching=education.filter(e=>title(e.institution)===title(row.institution)&&row.institution&&title(e.period)===title(row.period));
-        const known=matching.length===1?matching[0]:undefined;
-        return known?[rowDifference(row,{course:known.course,institution:known.institution,period:known.period},row.institution)].filter((v):v is NonNullable<typeof v>=>v!==null):[row];
-      });
-      const grade=String(academic.average_self_reported_out_of_10??'');
-      const gradeSame=grade&&d.grade.replace(',','.').match(/\d+(?:\.\d+)?/)?.[0]===grade;
-      const englishSame=/\bfluente\b|\bfluent\b/i.test(str(languages.english))&&/^(Fluent English|Inglês fluente)$/i.test(d.languages);
-      return compact({education:list,grade:gradeSame?'':d.grade,languages:englishSame?'':d.languages});
-    })},
-  ] as const;
-  return sections.filter(s=>meaningful(s.value));
+  const contact={...record(k.contact)};
+  for(const [field,storage] of [['phone','phone'],['email','recruitment_email'],['portfolio','portfolio'],['linkedin','linkedin'],['github','github']] as const){
+    const l=shared(field);if(l)contact[storage]=drafts[l][field];
+  }
+  if(!equal(contact,record(k.contact)))patch.contact=contact;
+  const grade=shared('grade');
+  if(grade){
+    const text=drafts[grade].grade.trim(),match=text.match(/^(?:(?:Average|Média):\s*)?(\d+(?:[.,]\d+)?)(?:\s*\/\s*10)?$/i);
+    const number=match?Number(match[1].replace(',','.')):null;
+    if(text&&(number===null||number<0||number>10))throw Error('invalid-grade');
+    patch.education={...record(k.education),average_self_reported_out_of_10:number};
+  }
+  const language=shared('languages');
+  if(language){
+    const label=drafts[language].languages.trim();
+    patch.languages={...record(k.languages),english:/^(fluent english|inglês fluente|fluent|fluente)$/i.test(label)?'Fluente':label};
+  }
+  for(const key of Object.keys(mappings) as RowKey[]){
+    const locale=shared(key);
+    if(locale)patch[mappings[key].key]=updateRows(k,key,profile[locale],drafts[locale],locale);
+  }
+  const skills=shared('groups');if(skills)patch.skills=updateSkills(k,profile[skills],drafts[skills],skills);
+  return patch;
 }

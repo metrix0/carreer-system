@@ -66,13 +66,7 @@
  .k-edit{padding:12px}
  .k-heading h1{font-size:20px}
 }
-.k-cv-card{border-color:#c6d3f6;background:#fbfcff}
-.k-cv-card summary{padding-right:100px}
 .k-cv-badge{font-size:10px;color:#3655b8;background:#e6edff;border:1px solid #d1dcfb;border-radius:5px;padding:1px 6px;font-weight:700;letter-spacing:.02em}
-.k-cv-link{display:flex;align-items:center;border:1px solid #d8e1f7;border-radius:6px;background:white}
-.k-cv-notice{display:flex;align-items:center;justify-content:space-between;padding:12px;color:var(--muted);font-size:13px}
-.k-cv-linked{font-size:10px;color:#536b9d;border:1px solid #d8e1f2;background:#f4f7fc;border-radius:5px;padding:1px 6px;font-weight:600;white-space:nowrap}
-.k-source-note{margin:0 0 3px}
 .k-records{display:grid;gap:10px}
 .k-record{background:#f8faff;border:1px solid #e2e8f2;border-radius:8px;padding:10px 12px}
 .k-record h3{font-size:13px;margin:0 0 5px;color:#263e67;line-height:1.35}

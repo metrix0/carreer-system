@@ -44,7 +44,7 @@ export function draftFrom(value: unknown, locale: Locale = 'en') {
     photo: site.startsWith('https://') ? new URL('/img/me.webp', site).href : '',
     flag: /^(BR|Brazil|Brasil)$/i.test(text(raw.country)),
     summary: base.summary,
-    languages: fluent.test(base.summary) ? (pt ? 'Inglês fluente' : 'Fluent English') : '',
+    languages: /^(?:fluente|fluent)\b/i.test(text(raw.english)) || fluent.test(base.summary) ? (pt ? 'Inglês fluente' : 'Fluent English') : '',
     grade: average ? (pt ? 'Média: ' + average.replace('.', ',') : 'Average: ' + average) + '/10' : '',
     groups: categories.map(([key, label], i) => ({ label: pt ? portuguese[i] : label, items: [...new Set(strings(groups[key]))] })),
     education: base.education,
@@ -59,4 +59,11 @@ export function draftFrom(value: unknown, locale: Locale = 'en') {
   };
 }
 
-export type Draft = ReturnType<typeof draftFrom>;
+type BaseDraft = ReturnType<typeof draftFrom>;
+type Keyed<T> = T & {knowledgeId?: number};
+export type Draft = Omit<BaseDraft,'groups'|'education'|'experience'|'projects'> & {
+  groups: (BaseDraft['groups'][number] & {knowledgeKey?:string})[];
+  education: Keyed<BaseDraft['education'][number]>[];
+  experience: Keyed<BaseDraft['experience'][number]>[];
+  projects: (Keyed<BaseDraft['projects'][number]> & {metric?:string})[];
+};
