@@ -120,3 +120,10 @@ test('missing sections stay empty without sample content', () => {
   assert.deepEqual(profile.experience, []);
   assert.deepEqual(profile.projects, []);
 });
+
+test('the PDF draft uses the saved skill groups and language level', () => {
+  const draft = draftFrom({ ...base, groups: { frontend: ['Old'] }, english: 'Fluent',
+    skill_groups: [{ label: 'Tools', items: ['Docker', 'Docker', 'Git'] }] });
+  assert.deepEqual(draft.groups, [{ label: 'Tools', items: ['Docker', 'Git'] }]);
+  assert.equal(draft.languages, 'English (fluent)');
+});

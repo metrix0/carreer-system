@@ -192,7 +192,7 @@ function Portrait({draft: d, change}: {draft: Draft; change: (patch: Partial<Dra
   </>;
 }
 
-type Props = {draft: Draft; change: (patch: Partial<Draft>) => void; jump: (history: boolean) => void};
+type Props = {draft: Draft; change: (patch: Partial<Draft>) => void; jump: (section: 'experience' | 'qualifications') => void};
 
 export default function Editor({draft: d, change, jump}: Props) {
   const pt = d.locale === 'pt';
@@ -200,7 +200,7 @@ export default function Editor({draft: d, change, jump}: Props) {
     return <Field label={label} rows={rows} value={d[key]} change={value => change({[key]: value})}/>;
   }
   return <Language.Provider value={d.locale}><div autoCorrect="off">
-    <Section title={pt ? 'Perfil' : 'Profile'} icon={UserRound} open onOpen={() => jump(false)}>
+    <Section title={pt ? 'Perfil' : 'Profile'} icon={UserRound} open onOpen={() => jump('experience')}>
       <Portrait key={d.locale} draft={d} change={change}/>
       {field('name',pt ? 'Nome' : 'Name')}
       {field('headline',pt ? 'Título' : 'Headline')}
@@ -209,14 +209,14 @@ export default function Editor({draft: d, change, jump}: Props) {
       <div className={s.pair}>{field('github','GitHub')}{field('footer',pt ? 'Rodapé' : 'Footer label')}</div>
       <Summary value={d.summary} change={summary => change({summary})}/>
     </Section>
-    <Section title={pt ? 'Tecnologias' : 'Tech stack'} icon={CodeXml} open onOpen={() => jump(false)} count={d.groups.reduce((n,g) => n+g.items.length,0)}>
+    <Section title={pt ? 'Tecnologias' : 'Tech stack'} icon={CodeXml} open onOpen={() => jump('qualifications')} count={d.groups.reduce((n,g) => n+g.items.length,0)}>
       <div data-sort="skill">
         <Rows items={d.groups} noun="category" name={g => g.label} empty={{label:'', items:[]}} update={groups => change({groups})}>
           {(_, __, index) => <Skills groups={d.groups} index={index} update={groups => change({groups})}/>}
         </Rows>
       </div>
     </Section>
-    <Section title={pt ? 'Formação' : 'Education'} icon={GraduationCap} onOpen={() => jump(false)} count={d.education.length}>
+    <Section title={pt ? 'Formação' : 'Education'} icon={GraduationCap} onOpen={() => jump('qualifications')} count={d.education.length}>
       <Rows items={d.education} noun="education" name={v => v.course} empty={{course:'',institution:'',period:''}} update={education => change({education})}>
         {(item, patch) => <>
           <Field label={pt ? 'Curso ou graduação' : 'Degree or course'} value={item.course} change={course => patch({course})}/>
@@ -228,7 +228,7 @@ export default function Editor({draft: d, change, jump}: Props) {
       </Rows>
       {field('languages',pt ? 'Idiomas' : 'Languages',2)}{field('grade',pt ? 'Média' : 'Grade')}
     </Section>
-    <Section title={pt ? 'Experiência' : 'Experience'} icon={BriefcaseBusiness} onOpen={() => jump(true)} count={d.experience.length}>
+    <Section title={pt ? 'Experiência' : 'Experience'} icon={BriefcaseBusiness} onOpen={() => jump('experience')} count={d.experience.length}>
       <Rows items={d.experience} noun="job" name={v => v.role} empty={{role:'',employer:'',period:'',details:''}} update={experience => change({experience})}>
         {(item, patch) => <>
           <Field label={pt ? 'Cargo' : 'Role'} value={item.role} change={role => patch({role})}/>
@@ -242,7 +242,7 @@ export default function Editor({draft: d, change, jump}: Props) {
         </>}
       </Rows>
     </Section>
-    <Section title={pt ? 'Projetos' : 'Projects'} icon={FolderOpen} onOpen={() => jump(true)} count={d.projects.length}>
+    <Section title={pt ? 'Projetos' : 'Projects'} icon={FolderOpen} onOpen={() => jump('experience')} count={d.projects.length}>
       <Rows items={d.projects} noun="project" name={v => v.name} empty={{name:'',description:'',url:'',details:'',stack:''}} update={projects => change({projects})}>
         {(item, patch) => <>
           <div className={s.pair}>

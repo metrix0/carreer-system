@@ -97,8 +97,10 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
   projected[section]=shownRows(source,locale,section).map(({row,index,ref})=>{
    const result:DraftRecord={ref};
    for(const key of rowFields[section]){
+    const path=section+'.'+ref+'.'+key;
+    if(!selected(source,locale,path))continue;
     const value=row[key];mark(section+'.'+index+'.'+key,value);
-    const translated=localized(source,locale,section+'.'+ref+'.'+key,value);
+    const translated=localized(source,locale,path,value);
     if(key==='responsibilities')result.details=list(translated).join('\n');
     else if(key==='stack'||key==='integrations')result[key]=list(translated).join(', ');
     else result[key]=str(translated);
@@ -216,6 +218,7 @@ export function cvChanges(snapshot:ReturnType<typeof cvProfiles>,drafts:Record<L
      if(!prior&&!fresh&&!value)continue;
      const nextValue:Value=field==='responsibilities'?split(value):(field==='stack'||field==='integrations')?value.split(',').map(str).filter(Boolean):value;
      const address=section+'.'+ref+'.'+field;
+     visible(address,value);
      if(touched.has(address)&&!same(touched.get(address),nextValue))throw Error('conflict');
      touched.set(address,nextValue);record[field]=nextValue;
     }

@@ -146,7 +146,7 @@ export default function Preview({ snapshot, context, save }: Props) {
         {saved&&<span role="status">{pt?'Salvo no Knowledge.':'Saved to Knowledge.'}</span>}
         {saveError&&<span role="alert">{saveError==='conflict'?(pt?'Dados alterados em outra aba. Copie suas alterações antes de recarregar.':'Changed elsewhere. Copy your edits before reloading.'):(pt?'Não foi possível salvar. Tente novamente.':'Could not save. Try again.')}</span>}
       </div>
-      <fieldset disabled={saving} className={s.editorFieldset}><Editor draft={draft} change={change} jump={history => jump(`[data-history="${history}"]`)}/></fieldset>
+      <fieldset disabled={saving} className={s.editorFieldset}><Editor draft={draft} change={change} jump={section => jump(`[data-cv-section="${section}"]`)}/></fieldset>
     </aside>
     <Document draft={draft} zoom={zoom}/>
   </div>;

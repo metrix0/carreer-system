@@ -35,7 +35,7 @@ async function check(browser, width) {
     if(req.method()==='GET'){
       if(table==='applications' && url.searchParams.has('id'))return route.fulfill({json:[{description:'Build interfaces for passengers.'}]});
       if(['applications','dashboard_jobs'].includes(table))return route.fulfill({json:[job]});
-      if(['portal_sessions','tasks'].includes(table))return route.fulfill({json:[]});
+      if(['portal_sessions','tasks','application_cvs'].includes(table))return route.fulfill({json:[]});
     }
     errors.push(req.method()+' '+url.pathname);
     return route.abort();
@@ -54,7 +54,7 @@ async function check(browser, width) {
     await modal.getByText('2 pages').waitFor();
     const frame=page.frames().find(f=>f!==page.mainFrame());
     assert.equal(await frame.locator('#cover').count(),0);
-    assert.match(await frame.locator('[data-page="1"]').innerText(),/CSS, React/);
+    assert.match(await frame.locator('[data-page="2"]').innerText(),/CSS, React/);
     await modal.getByRole('button',{name:'Edit',exact:true}).click();
   };
   await modal.getByText('Your saved CV, in its original order.').waitFor();
@@ -84,7 +84,7 @@ async function check(browser, width) {
     await frame.evaluate(()=>{window.print=()=>{window.printed=true;};});
     await modal.getByRole('button',{name:'Print / Save PDF'}).click();
     assert.equal(await frame.evaluate(()=>window.printed),true);
-    assert.match(await frame.locator('[data-page="1"]').innerText(), /React, CSS/);
+    assert.match(await frame.locator('[data-page="2"]').innerText(), /React, CSS/);
     return frame.locator('#cover').innerText();
   };
   const letter=await preview();

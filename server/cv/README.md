@@ -4,6 +4,8 @@ This standalone Node service returns a cover letter and the shared CV builder's 
 
 ## Request
 
+The English application projection follows the CV editor's saved experience order, visible projects, skill groups, and grade visibility. The shared document puts experience before skills and education.
+
 The dashboard's manual Generate CV dialog reads the same [field definitions](./fields.ts) as the API validator. Add customization choices there with a label, section, input kind, limits and allowed options. Both surfaces pick them up on the next build. New control kinds also need a UI and validator. Revisions, access tokens and idempotency keys are transport details and stay out of the form.
 
 The static dashboard runs the shared selection and print code in the browser. CV only is the default and prints the saved editor draft in its original order without a cover. In CV + cover letter, saved jobs supply editable company, position and posting text. A manual job needs no application record. The optional owner-written letter replaces only the local preview body and never becomes an API claim. Nothing is written to the tracker. Use Print / Save PDF to export the preview. Run `node tests/cv-modal.smoke.cjs` after building to check both modes against synthetic data on desktop and mobile.
