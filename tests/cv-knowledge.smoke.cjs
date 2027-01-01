@@ -48,6 +48,7 @@ async function check(browser,width){
   };
  });
  await page.goto(origin+'/knowledge');
+ assert.equal(await page.getByRole('button',{name:/^Sources/}).count(),0);
  await page.getByRole('button',{name:/^Work & skills/}).click();
  await page.getByRole('button',{name:'Edit CV & website limits'}).waitFor();
  const jobs=page.locator('.k-card').filter({has:page.getByRole('button',{name:'Edit Employment history'})});
@@ -101,3 +102,4 @@ async function check(browser,width){
  await context.close();
 }
 (async()=>{fs.mkdirSync('test-results',{recursive:true});for(const width of [1280,390]){const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,channel:process.env.CV_BROWSER_CHANNEL||(process.platform==='win32'&&!process.env.CHROMIUM_PATH?'msedge':undefined)});try{await check(browser,width);}finally{await browser.close();}}console.log('Knowledge order and CV projection validated on desktop and mobile');})().catch(e=>{console.error(e);process.exitCode=1});
+

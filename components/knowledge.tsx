@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,Folder,GraduationCap,ListChecks,LockKeyhole,MessageSquareText,Pencil,Plus,Search,UserRound} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
-import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
+import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,isRetiredKnowledgeKey,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
 import KnowledgeField,{hasCvUse,UsageTags} from './knowledge-value';
 import {websiteUsedPaths} from '@/lib/website-knowledge.mjs';
 import {cvUsedPaths} from '@/app/cv/knowledge';
@@ -14,7 +14,6 @@ const categories=[
   ['experience','Work & skills',BriefcaseBusiness],
   ['education','Education',GraduationCap],
   ['answers','Application answers',MessageSquareText],
-  ['documents','Sources',FileText],
   ['other','Other knowledge',Folder],
   ['identity','Private identity',LockKeyhole]
 ] as const;
@@ -72,7 +71,7 @@ function Library(){
   const shown=searching?groups.flatMap(g=>g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
   const rules=data.knowledge.search_criteria??{};
   const newRule=adding&&draft?.group==='gather'&&isRecord(rules);
-  const duplicate=draft&&adding&&(Object.hasOwn(newRule?rules:draft.group==='identity'?data.identity:data.knowledge,draft.key.trim())||(!newRule&&draft.group!=='identity'&&['cv_overrides','cv_usage'].includes(draft.key.trim())));
+  const duplicate=draft&&adding&&(Object.hasOwn(newRule?rules:draft.group==='identity'?data.identity:data.knowledge,draft.key.trim())||(!newRule&&draft.group!=='identity'&&(isRetiredKnowledgeKey(draft.key.trim())||draft.key.trim()==='cv_usage')));
   const updated=group==='identity'?data.identity_updated_at:data.updated_at;
 
   function edit(section:KnowledgeSection,newKey=false){
@@ -127,7 +126,7 @@ function Library(){
           <h2>{draft.title}</h2>{draft.key==='cv_usage'&&<p>Each output takes the first N items in Knowledge order. A limit of 0 hides that section.</p>}{(draft.key==='employment_history'||draft.key==='education_history')&&<p>Dates: YYYY, YYYY-MM or YYYY-MM-DD. Leave End date blank for an ongoing role or course; the display period is generated automatically.</p>}
           {adding&&<>
             <label>{newRule?"Preference name":"Entry name"}<input required pattern=".*\S.*" value={draft.key} onChange={e=>setDraft({...draft,key:e.target.value})}/></label>
-            {duplicate&&<p role="alert">This name already exists. Edit the saved entry instead.</p>}
+            {duplicate&&<p role="alert">This name is already in use or reserved. Choose a different entry name.</p>}
             {draft.group==='other'&&<p>Custom entries appear in Other knowledge.</p>}
             <FieldType type={type} change={t=>{setType(t);setDraft({...draft,value:blank(t)});}}/>
           </>}
@@ -156,4 +155,5 @@ function Library(){
     </section>
   </main>;
 }
+
 

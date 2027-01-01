@@ -17,8 +17,6 @@ test('knowledge displays Markdown without activating HTML or unsafe links',()=>{
  assert.match(html,/<a href="https:\/\/example.org" target="_blank" rel="noreferrer">Website<\/a>/);
  assert.match(html,/<code>code<\/code>/);
  assert.ok(!html.includes('<img'));assert.ok(!html.includes('href="javascript:'));
- const source=renderToStaticMarkup(React.createElement(KnowledgeField,{path:'source_documents.cv_en.text',value:'**Original**'}));
- assert.ok(source.includes('**Original**'));assert.ok(!source.includes('<strong>'));
 });
 
 const data:CandidateKnowledge={
@@ -87,4 +85,12 @@ test('history writes accept canonical partial dates, reject legacy or impossible
  assert.deepEqual(fieldChange(data,{...section,value:[{start_date:'2023',end_date:'2025-01'}]}).p_replacement,[[{start_date:'2023',end_date:'2025-01'}]]);
  const html=renderToStaticMarkup(React.createElement(KnowledgeField,{path:'employment_history',value:section.value}));
  assert.match(html,/Start date/);assert.ok(html.indexOf('Role')<html.indexOf('Start date'));
+});
+
+
+test('retired metadata is not a Knowledge category and cannot be entered again',()=>{
+ const old:CandidateKnowledge={...data,knowledge:{...data.knowledge,source_documents:{cv:{text:'Old CV'}},document_title:'Candidate Knowledge',schema_version:2,updated_on:'2027-01-01',gather_prerequisites:'Obsolete',cv_overrides:{}}};
+ assert.deepEqual(sectionsFor(old,'other').map(s=>s.key),['custom']);
+ assert.throws(()=>fieldChange(old,{group:'experience',key:'employment_history',title:'Employment',value:[{start_date:'2026',evidence:'Old CV'}]}));
+ for (const key of ['source_documents','document_title','schema_version','updated_on','gather_prerequisites','cv_overrides'])assert.throws(()=>fieldChange(old,{group:'other',key,title:key,value:'obsolete'}));
 });

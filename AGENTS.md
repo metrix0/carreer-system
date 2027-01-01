@@ -5,6 +5,7 @@ Run only the task the owner requests or explicitly schedules. Never chain tasks,
 ## 1. Build and enhance
 
 - Follow project conventions and the installed framework docs. Preserve unrelated work, private data and access controls. Use synthetic test data. Coding never authorizes recruiting.
+- Knowledge contains only current reusable facts, preferences, approved answer guidance and publication settings. Never store archived CV copies, technical metadata, obsolete figures, source references, evidence/confirmation notes or redundant fields in it. Audit the entire document when cleaning it; see [Knowledge rules](docs/tracker.md#knowledge).
 - Run relevant checks, tests and builds. Verify visible changes in the browser.
 - Coding agents may commit and push directly to `main` after checks. Fetch first, integrate concurrent changes safely, stage only your work and verify deployment. Never force-push.
 
@@ -41,3 +42,4 @@ Register only positive progress such as shortlists, next-stage assessments, inte
 - **Portal failure — stop the entire run.** For outages, sign-outs, wrong accounts, CAPTCHAs or errors, alert the owner in chat immediately with the portal, safe recovery link and stopping point. Save the failed status, preserve pending work, release locks and await a new run.
 - **Five stars — report at completion.** Gather and Apply must list every in-scope five-star job once, including blocked jobs and existing handoffs. Include company, role, posting link, reason, deadline, status, tab and next steps. Include known handoffs on interruption. Database flags alone are insufficient.
 - Skip synthetic data. Claim work before acting and record every portal check. Use live Knowledge, including the ordinary fields marked CV (see tracker Knowledge section), and save confirmed reusable answers there. Knowledge is the single factual source; CV presentation and historical documents are not independent evidence. Never expose credentials, private records or email contents. Verify writes and report results and blockers briefly.
+

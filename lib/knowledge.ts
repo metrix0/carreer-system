@@ -6,17 +6,25 @@ export interface CandidateKnowledge {
  identity:Record<string,KnowledgeValue>;
  identity_updated_at:string|null;
 }
-export function knowledgeLabel(key:string){const labels:Record<string,string>={cv_usage:'CV & website limits',start_date:'Start date',end_date:'End date',employment_history:'Employment history',education_history:'Education history',limits:'Maximum items',cv:'CV',website:'Website',show_grade:'Show academic grade on CV',gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',summary:'Summary',public_label:'Public availability label',experience_summary:'Experience summary range',start:'Start (zero-based)',count:'Maximum items',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
+export function knowledgeLabel(key:string){const labels:Record<string,string>={cv_usage:'CV & website limits',start_date:'Start date',end_date:'End date',employment_history:'Employment history',education_history:'Education history',limits:'Maximum items',cv:'CV',website:'Website',show_grade:'Show academic grade on CV',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',summary:'Summary',public_label:'Public availability label',experience_summary:'Experience summary range',start:'Start (zero-based)',count:'Maximum items',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'Summary',cpf:'CPF',rg:'RG',application_writing:'Application answers',gmv:'GMV',average_self_reported_out_of_10:'Academic average',english_self_assessment:'English self-assessment'};
  return Object.hasOwn(labels,key)?labels[key]:key.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());}
 
+// Retired source copies and metadata are not candidate knowledge.
+const retiredKeys=new Set(['source_documents','document_title','schema_version','updated_on','gather_prerequisites','cv_overrides']);
+export const isRetiredKnowledgeKey=(key:string)=>retiredKeys.has(key);
+const retiredNestedKeys=new Set(['evidence','source_evidence','precedence','sha256','retrieved_on','historical_public_cv','historical_local_cv_ref','qualification_as_listed','graduation_timing_confirmed_on','prior_contract_terms','documented_contract_start','documented_contract_end']);
+function containsRetiredMetadata(value:KnowledgeValue):boolean{
+  if(Array.isArray(value))return value.some(containsRetiredMetadata);
+  if(value&&typeof value==='object')return Object.entries(value).some(([k,v])=>isRetiredKnowledgeKey(k)||retiredNestedKeys.has(k)||containsRetiredMetadata(v));
+  return false;
+}
 const groups = {
-  gather:['eligibility','availability','compensation','search_criteria','gather_prerequisites'],
+  gather:['eligibility','availability','compensation','search_criteria'],
   profile:['candidate','contact','location','background','compensation'],
   experience:['experience','employment_history','skills','projects','cv_usage'],
   education:['education','education_history','languages'],
   answers:['application_writing','declarations'],
-  documents:['source_documents','document_title','schema_version','updated_on'],
-  other:['cv_overrides','cv_usage'],identity:[]
+  other:['cv_usage'],identity:[]
 };
 export type Group=keyof typeof groups;
 export type KnowledgeSection={group:Group;key:string;title:string;value:KnowledgeValue;source?:'cv'};
@@ -61,7 +69,7 @@ function validateHistory(value:KnowledgeValue):KnowledgeValue {
 export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSection[]{
   const doc=group==='identity'?data.identity:data.knowledge;
   const known=Object.values(groups).flat();
-  const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)):groups[group].filter(key=>key!=='cv_overrides');
+  const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)&&!isRetiredKnowledgeKey(key)):groups[group].filter(key=>key!=='cv_overrides');
   const sections:KnowledgeSection[]=[];
   for(const key of keys){
     if(!Object.hasOwn(doc,key))continue;
@@ -77,7 +85,7 @@ export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSectio
           Object.fromEntries(Object.entries(pay).filter(([k])=>!payKeys.includes(k)));
         if(!Object.keys(value).length)continue;
       }else if(gather)continue;
-      title=gather?'Salary targets':'Pay history';
+      title=gather?'Salary targets':'Current compensation';
     }
     sections.push({key,group,title,value});
   }
@@ -89,6 +97,7 @@ export function fieldChange(data:CandidateKnowledge,section:KnowledgeSection){
   if(section.source==='cv')throw Error('Edit CV entries in the CV editor');
   const {group,key,value}=section;
   const identity=group==='identity';
+  if(!identity&&(isRetiredKnowledgeKey(key)||retiredNestedKeys.has(key)||containsRetiredMetadata(value)))throw Error('Archived documents and metadata do not belong in Knowledge');
   const doc=identity?data.identity:data.knowledge;
   const original=doc[key];
   let next=value;
@@ -120,4 +129,5 @@ export function matchesSection(section:KnowledgeSection,query:string){
   return (section.title+' '+JSON.stringify(section.value)).replaceAll('_',' ').toLowerCase()
     .includes(query.trim().toLowerCase().replaceAll('_',' '));
 }
+
 

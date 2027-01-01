@@ -20,7 +20,6 @@ export default function KnowledgeField({value,path='',used,website}:{value:Knowl
  if(typeof value==='number')return <span>{value}</span>;
  if(typeof value==='string'){
   const url=/\s/.test(value.trim())?undefined:safeUrl(value);
-  if(path.startsWith('source_documents.')&&path.endsWith('.text'))return <details className="k-original"><summary>View original document text</summary><span className="knowledge-template">{value}</span></details>;
   if(url)return <a href={url} target="_blank" rel="noreferrer">{value}</a>;
   return <div className="k-markdown" dangerouslySetInnerHTML={{__html:renderSummary(value.replaceAll('\\n','\n'))}}/>;
  }
@@ -42,4 +41,5 @@ export default function KnowledgeField({value,path='',used,website}:{value:Knowl
  if(entries.every(([key])=>salaryOrder.includes(key)))entries.sort(([a],[b])=>salaryOrder.indexOf(a)-salaryOrder.indexOf(b));
  return entries.length?<dl className="knowledge-fields">{entries.map(([key,item])=><div key={key}><dt>{path==='background'&&key==='en'?'Summary':knowledgeLabel(key)} <UsageTags used={used} website={website} path={path+'.'+key}/></dt><dd>{formatSalaryRange(key,item)??<KnowledgeField value={item} path={path+'.'+key} used={used} website={website}/>}</dd></div>)}</dl>:<span className="knowledge-note">None recorded</span>;
 }
+
 
