@@ -23,7 +23,7 @@ export async function renderPdf(input: DocumentInput): Promise<Buffer> {
     await page.addScriptTag({ content: js });
     // Playwright serializes the data separately from executable source.
     const fits = await page.evaluate(data => {
-      const app = window as unknown as { CvPrint: { mount(input: DocumentInput): boolean } };
+      const app = window as unknown as { CvPrint: { mount(input: DocumentInput): Promise<boolean> } };
       return app.CvPrint.mount(data);
     }, input);
     if (!fits) throw new Failure(422, 'cover_too_long');

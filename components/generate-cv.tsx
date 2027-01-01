@@ -15,7 +15,7 @@ import s from './generate-cv.module.css';
 type Details = Record<typeof jobFields[number]['key'], string>;
 const blank: Details = { company: '', position: '', description: '' };
 type Source = { draft: Draft; editor: unknown; revision: string; profile?: ApprovedProfile };
-type Frame = Window & { CvPrint?: { mount(input: DocumentInput): boolean } };
+type Frame = Window & { CvPrint?: { mount(input: DocumentInput): Promise<boolean> } };
 
 export default function GenerateCv({ jobs }: { jobs: Job[] }) {
   const [open, setOpen] = useState(false);
@@ -148,12 +148,15 @@ function Generator({ jobs, close }: { jobs: Job[]; close: () => void }) {
     return () => observer.disconnect();
   }, [preview]);
 
-  function render() {
-    const win = frame.current?.contentWindow as Frame | null;
+  async function render() {
+    const target = frame.current;
+    const win = target?.contentWindow as Frame | null;
     if (!preview || !win) return;
     try {
       if (!win.CvPrint) throw new Error();
-      if (!win.CvPrint.mount(preview)) {
+      const fits = await win.CvPrint.mount(preview);
+      if (frame.current !== target) return;
+      if (!fits) {
         setPreview(undefined);
         setError('The cover letter exceeds one page. Shorten the letter or job excerpt.');
         return;
@@ -163,6 +166,7 @@ function Generator({ jobs, close }: { jobs: Job[]; close: () => void }) {
       setPages(count + (preview.cover ? 1 : 0));
       setReady(true);
     } catch {
+      if (frame.current !== target) return;
       setPreview(undefined);
       setError('The preview could not load. Check your connection and try again.');
     }

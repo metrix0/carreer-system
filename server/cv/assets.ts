@@ -6,6 +6,7 @@ export async function compile() {
   const result = await build({
     entryPoints: [resolve('server/cv/print.tsx')], bundle: true, write: false, outdir: 'print',
     platform: 'browser', format: 'iife', globalName: 'CvPrint', jsx: 'automatic',
+    loader: { '.woff2': 'dataurl' },
     define: { 'process.env.NODE_ENV': '"production"' }, minify: true,
   });
   const js = result.outputFiles.find(f => f.path.endsWith('.js'));

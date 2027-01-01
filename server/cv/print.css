@@ -4,106 +4,66 @@ body { margin: 0; width: 816px; }
 #root > [aria-label="CV pages"] { padding: 0; overflow: visible; width: 816px; }
 #root [data-page] { margin: 0; box-shadow: none; break-before: page; break-inside: avoid; }
 #root > [aria-label="CV pages"]:first-child > [data-page]:first-child { break-before: auto; }
-#root [data-page]::after, #root > [aria-label="CV pages"] > span { display: none; }
-/* One centered sheet of stationery. Auto margins split only spare space so
-   an overlong letter stays measurable and can switch to a roomier column. */
+#root > [aria-label="CV pages"] > span { display: none; }
+
+/* The letter uses the same masthead, fonts, paper and palette as the CV. */
 #cover {
-  --ink: #162f49;
-  --brass: #885c31;
-  --display: "Baskerville Old Face", Baskerville, "Times New Roman", serif;
   height: 1056px;
-  padding: 86px 141px;
-  display: flex;
-  flex-direction: column;
-  font: 17px/1.56 Georgia, "Times New Roman", serif;
-  color: #222f3c;
+  padding: 40px 54px 45px;
+  background: var(--cv-paper);
+  color: var(--cv-text);
+  font: 14px/1.62 var(--cv-body);
+  font-synthesis: style;
   overflow-wrap: anywhere;
+  break-inside: avoid;
 }
-#cover > * { flex: none; }
-#cover > :first-child { margin-top: auto; }
-#cover > :last-child { margin-bottom: auto; }
-#cover .letterhead { text-align: center; color: var(--ink); }
-#cover .ornament {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .95em;
-  margin-bottom: .8em;
-}
-#cover .ornament::before, #cover .ornament::after {
-  content: "";
-  width: 4em;
-  border-top: 1px solid #c8ad87;
-}
-#cover .ornament svg { width: 2.65em; }
+#cover .letterhead { margin: 22px 0 17px; border-bottom: 1px solid var(--cv-line); padding-bottom: 14px; }
 #cover .kicker {
-  font: 600 11.5px/1.3 "Segoe UI", Arial, sans-serif;
-  color: var(--brass);
-  text-transform: uppercase;
+  color: var(--cv-bronze);
+  font-size: 11px;
+  font-weight: 600;
   letter-spacing: .1em;
-  padding-left: .1em;
+  text-transform: uppercase;
 }
 #cover h1 {
-  margin: .27em 0 .08em;
-  font: 400 2.7em/1.05 var(--display);
-  letter-spacing: -.025em;
+  margin: 4px 0 2px;
+  color: var(--cv-ink);
+  font: 740 38px/1.08 var(--cv-display);
+  letter-spacing: -.04em;
   text-wrap: balance;
 }
-#cover .company { font-size: 1.17em; font-style: italic; color: #405e76; text-wrap: balance; }
-#cover ul {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  list-style: none;
-  gap: .45em;
-  margin: 1em 0 0;
-  padding: 0;
-}
+#cover .company { color: var(--cv-muted); font-size: 14px; font-weight: 600; }
+#cover ul { display: flex; flex-wrap: wrap; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
 #cover li {
   max-width: 100%;
-  padding: .28em 1em .35em;
-  border: 1px solid #cddce6;
-  border-radius: 2em;
-  color: #254963;
-  background: #f3f7fa;
-  font: 600 .79em/1.25 "Segoe UI", Arial, sans-serif;
+  border: 1px solid var(--cv-line);
+  background: var(--cv-tint);
+  color: var(--cv-bronze);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
 }
-#cover section { margin-top: 2.25em; }
 #cover p { margin: 0; text-wrap: pretty; }
-#cover p + p { margin-top: .9em; }
-#cover .signoff { margin-top: 1.35em; }
-#cover .signoff span {
-  display: block;
-  color: var(--ink);
-  font: italic 1.65em/1.25 "Palatino Linotype", Palatino, Georgia, serif;
-  margin-top: .08em;
-}
+#cover p + p { margin-top: 10px; }
+#cover .signoff { margin-top: 15px; }
+#cover .signoff span { display: block; color: var(--cv-ink); font: 750 19px/1.24 var(--cv-display); margin-top: 3px; }
 #cover aside {
-  margin-top: 2.7em;
-  font: .83em/1.55 "Segoe UI", Arial, sans-serif;
-  text-align: center;
-  color: #495d70;
-  text-wrap: balance;
+  margin-top: 19px;
+  padding: 9px 11px;
+  border-left: 2px solid #b77d4a;
+  border-radius: 3px;
+  background: var(--cv-tint);
+  color: var(--cv-muted);
+  font-size: 11px;
+  line-height: 1.55;
 }
-#cover aside .kicker {
-  display: flex;
-  align-items: center;
-  gap: 1.25em;
-  font-size: 10.5px;
-  letter-spacing: .09em;
-  margin-bottom: .85em;
-}
-#cover aside .kicker::before, #cover aside .kicker::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid #d6c7b4;
-}
+#cover aside .kicker { display: block; margin-bottom: 3px; }
 
-#cover.compact { padding: 64px 121px; font-size: 16.5px; line-height: 1.46; }
-#cover.dense { padding: 54px 98px; font-size: 16px; line-height: 1.42; }
-#cover.extended { padding: 40px 78px; font-size: 15px; line-height: 1.35; }
-#cover:is(.dense, .extended) h1 { font-size: 2.2em; }
-#cover:is(.dense, .extended) section { margin-top: 1.5em; }
-#cover:is(.dense, .extended) p + p { margin-top: .65em; }
-#cover:is(.dense, .extended) aside { margin-top: 1.8em; }
-#cover.extended .ornament { display: none; }
+#cover[data-density=compact] { font-size: 13px; line-height: 1.55; }
+#cover[data-density=dense] { padding-top: 32px; padding-bottom: 28px; font-size: 12.5px; line-height: 1.47; }
+#cover[data-density=extended] { padding: 26px 46px; font-size: 12px; line-height: 1.42; }
+#cover:is([data-density=dense], [data-density=extended]) h1 { font-size: 32px; }
+#cover:is([data-density=dense], [data-density=extended]) .letterhead { margin: 15px 0 10px; padding-bottom: 10px; }
+#cover:is([data-density=dense], [data-density=extended]) p + p { margin-top: 7px; }
+#cover:is([data-density=dense], [data-density=extended]) aside { margin-top: 11px; }

@@ -12,50 +12,59 @@ function Link({url, children}: {url: string; children?: React.ReactNode}) {
   return href ? <a href={href} target="_blank" rel="noreferrer">{content}</a> : <>{content}</>;
 }
 
-function Introduction({d}: {d: Draft}) {
+export function DocumentMasthead({draft: d, letter = false}: {draft: Draft; letter?: boolean}) {
   const pt = d.locale === 'pt';
   const [failed, setFailed] = useState('');
-  return <>
-    <div className={s.identity}>
-      {d.photo && d.photo !== failed && <img src={d.photo} referrerPolicy="no-referrer" alt="" onError={() => setFailed(d.photo)}/>}
-      <div className={s.name}>{d.name}{d.flag && <svg viewBox="0 0 28 20" role="img" aria-label={pt ? 'Brasil' : 'Brazil'}>
-        <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
-        <circle cx="14" cy="10" r="5" fill="#002776"/><path stroke="white" fill="none" d="M9 8Q15 8 18 12"/>
-      </svg>}</div>
-      <div className={s.headline}>{d.headline}</div>
-      <div className={s.contact}>
-        {d.phone && <span><Phone/>{d.phone}</span>}
-        {d.portfolio && <span><Globe2/><Link url={d.portfolio}/></span>}
-        {d.linkedin && <span><Linkedin/><Link url={d.linkedin}>LinkedIn</Link></span>}
-        {d.github && <span><Github/><Link url={d.github}>GitHub</Link></span>}
-        {d.email && <span><Mail/>{d.email}</span>}
-        {d.languages && <span>{d.languages}</span>}
-      </div>
+  const photo = !letter && !!d.photo && d.photo !== failed;
+  const Name = letter ? 'div' : 'h1';
+  return <header className={s.masthead} data-photo={photo} data-letter={letter}>
+    {photo && <img src={d.photo} referrerPolicy="no-referrer" alt="" onError={() => setFailed(d.photo)}/>}
+    <Name className={s.name}><span>{d.name}</span>{!letter && d.flag && <svg viewBox="0 0 28 20" role="img" aria-label={pt ? 'Brasil' : 'Brazil'}>
+      <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
+      <circle cx="14" cy="10" r="5" fill="#002776"/><path stroke="white" fill="none" d="M9 8Q15 8 18 12"/>
+    </svg>}</Name>
+    {d.headline && <div className={s.headline}>{d.headline}</div>}
+    <div className={s.contact}>
+      {d.email && <span><Mail/>{d.email}</span>}
+      {d.phone && <span><Phone/>{d.phone}</span>}
+      {d.portfolio && <span><Globe2/><Link url={d.portfolio}/></span>}
+      {d.linkedin && <span><Linkedin/><Link url={d.linkedin}>LinkedIn</Link></span>}
+      {d.github && <span><Github/><Link url={d.github}>GitHub</Link></span>}
+      {!letter && d.languages && <span>{d.languages}</span>}
     </div>
+  </header>;
+}
+
+function Introduction({d}: {d: Draft}) {
+  return <>
+    <DocumentMasthead draft={d}/>
     {d.summary.trim() && <div className={s.summary} dangerouslySetInnerHTML={{__html: renderSummary(d.summary)}}/>}
   </>;
 }
 
 function Qualifications({d}: {d: Draft}) {
   const pt = d.locale === 'pt';
-  return (
-    <div className={s.qualifications}>
-      <div>
-        <div className={s.band}>{pt ? 'Competências técnicas' : 'Technical skills'}</div>
+  return <div className={s.qualifications}>
+    <div className={s.continuation}><strong>{d.name}</strong>{d.headline && <span>{d.headline}</span>}</div>
+    <section>
+      <h2 className={s.band}>{pt ? 'Competências técnicas' : 'Technical skills'}</h2>
+      <dl className={s.skillsList}>
         {d.groups.map(({label, items}, i) => items.some(Boolean) &&
-          <div key={i} className={s.skills}>{label && <strong>{label}: </strong>}{items.filter(Boolean).join(', ')}</div>)}
-      </div>
-      <div>
-        <div className={s.band}>{pt ? 'Formação' : 'Education'}</div>
-        {d.education.map(({course, institution, period}, i) => <div className={s.study} key={i}>
-          {period && <div className={s.period}>{period}</div>}
+          <div key={i} className={s.skills}><dt>{label}</dt><dd>{items.filter(Boolean).join(', ')}</dd></div>)}
+      </dl>
+    </section>
+    <section>
+      <h2 className={s.band}>{pt ? 'Formação' : 'Education'}</h2>
+      {d.education.map(({course, institution, period}, i) => <div className={s.study} key={i}>
+        <div>
           <strong>{course}</strong>
           <div>{institution}</div>
-        </div>)}
-        {d.grade && <div className={s.extra}>{d.grade}</div>}
-      </div>
-    </div>
-  );
+        </div>
+        {period && <div className={s.period}>{period}</div>}
+      </div>)}
+      {d.grade && <div className={s.extra}>{d.grade}</div>}
+    </section>
+  </div>;
 }
 
 function Bullets({text}: {text: string}) {
@@ -66,17 +75,17 @@ function Bullets({text}: {text: string}) {
 function History({d}: {d: Draft}) {
   const links = [d.portfolio, d.linkedin, d.github].filter(Boolean);
   return <>
-    <div className={s.band}>{d.locale === 'pt' ? 'Experiência' : 'Experience'}</div>
+    <h2 className={s.band}>{d.locale === 'pt' ? 'Experiência' : 'Experience'}</h2>
     {d.experience.map((job, i) => <div key={i} className={s.entry}>
       <div className={s.position}>
-        <div><strong>{job.role}</strong>{job.employer && <span>{job.role && '  ·  '}{job.employer}</span>}</div>
+        <div className={s.positionTitle}><strong>{job.employer || job.role}</strong>{job.employer && job.role && <span>{job.role}</span>}</div>
         <div className={s.period}>{job.period}</div>
       </div>
       <Bullets text={job.details}/>
       {job.stack && <div className={s.stack}>{job.stack}</div>}
       {job.integrations && <div className={s.stack}>{d.locale==='pt'?'Integrações: ':'Integrations: '}{job.integrations}</div>}
     </div>)}
-    {d.projects.length > 0 && <div className={s.band}>{d.locale === 'pt' ? 'Projetos' : 'Projects'}</div>}
+    {d.projects.length > 0 && <h2 className={s.band}>{d.locale === 'pt' ? 'Projetos' : 'Projects'}</h2>}
     {d.projects.map((project, i) => <div key={i} className={s.entry}>
       <div className={s.project}><strong><Link url={project.url}>{project.name}</Link></strong>
         {project.description && (project.name ? ' — ' : '') + project.description}</div>
@@ -98,8 +107,9 @@ function Sheets({d, first, scale, section, onCount}: {
   const [count, setCount] = useState(1);
   useLayoutEffect(() => {
     const node = flow.current!;
+    let active = true;
     const measure = () => {
-      if (!node.clientWidth) return; // The phone editor hides the preview.
+      if (!active || !node.clientWidth) return; // The phone editor hides the preview.
       const pages = Math.max(1, Math.ceil((node.scrollWidth - 1) / node.clientWidth));
       setCount(pages);
       onCount(pages);
@@ -108,12 +118,13 @@ function Sheets({d, first, scale, section, onCount}: {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     if (node.firstElementChild) observer.observe(node.firstElementChild);
-    return () => observer.disconnect();
+    void document.fonts.ready.then(measure);
+    return () => { active = false; observer.disconnect(); };
   }, [d, onCount]);
   const content = section === 'experience' ? <><Introduction d={d}/><History d={d}/></> : <Qualifications d={d}/>;
   return Array.from({length: count}, (_, i) =>
     <div className={s.frame} key={i} data-page={first+i} data-cv-section={section} style={{width: 816*scale, height: 1056*scale}}>
-      <article className={s.sheet} aria-label={`${d.locale === 'pt' ? 'Página' : 'Page'} ${first+i}`} style={{transform: 'scale('+scale+')'}}>
+      <article className={s.sheet + ' ' + s.documentTheme} aria-label={`${d.locale === 'pt' ? 'Página' : 'Page'} ${first+i}`} style={{transform: 'scale('+scale+')'}}>
         <div className={s.window}>
           <div className={s.flow} ref={i === 0 ? flow : undefined} style={{transform: 'translateX(-'+i*100+'%)'}}>
             {content}

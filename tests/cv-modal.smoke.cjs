@@ -54,6 +54,10 @@ async function check(browser, width) {
     await modal.getByText('2 pages').waitFor();
     const frame=page.frames().find(f=>f!==page.mainFrame());
     assert.equal(await frame.locator('#cover').count(),0);
+    assert.match(await frame.locator('[data-page="1"] header h1').evaluate(el => getComputedStyle(el).fontFamily), /CV Syne/);
+    assert.equal(await frame.evaluate(() =>
+      Array.from(document.fonts).some(font => font.family.includes('CV Poppins') && font.status === 'loaded')
+    ),true);
     assert.match(await frame.locator('[data-page="2"]').innerText(),/CSS, React/);
     await modal.getByRole('button',{name:'Edit',exact:true}).click();
   };
@@ -84,6 +88,8 @@ async function check(browser, width) {
     await frame.evaluate(()=>{window.print=()=>{window.printed=true;};});
     await modal.getByRole('button',{name:'Print / Save PDF'}).click();
     assert.equal(await frame.evaluate(()=>window.printed),true);
+    assert.equal(await frame.locator('#cover header').count(),1);
+    assert.match(await frame.locator('#cover h1').evaluate(el => getComputedStyle(el).fontFamily), /CV Syne/);
     assert.match(await frame.locator('[data-page="2"]').innerText(), /React, CSS/);
     return frame.locator('#cover').innerText();
   };
