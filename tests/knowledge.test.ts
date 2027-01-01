@@ -2,7 +2,7 @@ import React from 'react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {fieldChange,sectionsFor,matchesSection,knowledgeLabel,type CandidateKnowledge} from '../lib/knowledge';
+import {fieldChange,sectionsFor,matchesSection,knowledgeLabel,formatSalaryRange,type CandidateKnowledge} from '../lib/knowledge';
 import KnowledgeField from '../components/knowledge-value';
 test('knowledge renders new fields, nested arrays and explicit false, zero and missing values',()=>{
  const html=renderToStaticMarkup(React.createElement(KnowledgeField,{value:{future_field:'Visible future data',nested:[{answer:false,score:0,missing:null}],text:'first\\nsecond',link:'javascript:alert(1)'}}));
@@ -23,10 +23,11 @@ test('Gather isolates salary requirements from pay history, preserving both on w
   assert.deepEqual(fieldChange(data,pay).p_replacement,[data.knowledge.compensation]);
   assert.ok(matchesSection(pay,'minimum brl'));
 });
-test('adding a prerequisite, custom knowledge and private identity use distinct fields',()=>{
-  const rules=sectionsFor(data,'gather').find(s=>s.key==='gather_prerequisites')!;
-  assert.deepEqual(fieldChange(data,{...rules,value:{languages:['English']}}),{
-    p_identity:false,p_key:'gather_prerequisites',p_expected:[],p_replacement:[{languages:['English']}]
+test('adding a preference, custom knowledge and private identity use distinct fields',()=>{
+  assert.ok(!sectionsFor(data,'gather').some(s=>s.key==='gather_prerequisites'));
+  const rules={key:'search_criteria',group:'gather' as const,title:'Roles & working conditions',value:{languages:['English']}};
+  assert.deepEqual(fieldChange(data,rules),{
+    p_identity:false,p_key:'search_criteria',p_expected:[],p_replacement:[{languages:['English']}]
   });
   const custom=sectionsFor(data,'other')[0];
   assert.deepEqual(fieldChange(data,custom).p_expected,[null]);
@@ -34,4 +35,22 @@ test('adding a prerequisite, custom knowledge and private identity use distinct 
   assert.equal(identity.p_identity,true);
   assert.deepEqual(identity.p_expected,['Private']);
   assert.equal(knowledgeLabel('constructor'),'Constructor');
+});
+
+test('contract salary targets display in Job preferences, not pay history, with currencies',()=>{
+ const targets={clt_brl:[5000,7000],pj_brl:[6500,9000],international_usd:[1500,2500],internship_brl:[2500,4000]};
+ const modern:CandidateKnowledge={...data,knowledge:{...data.knowledge,background:{en:'Software engineer'},compensation:{targets_gross_monthly:targets,undisclosed_salary:'Lower priority',target_policy:'No hard minimum',current_pay:5}}};
+ const salary=sectionsFor(modern,'gather').find(s=>s.key==='compensation')!;
+ assert.deepEqual(salary.value,{targets_gross_monthly:targets,undisclosed_salary:'Lower priority',target_policy:'No hard minimum'});
+ const history=sectionsFor(modern,'profile').find(s=>s.key==='compensation')!;
+ assert.deepEqual(history.value,{current_pay:5});
+ assert.deepEqual(fieldChange(modern,salary).p_replacement,[modern.knowledge.compensation]);
+ assert.equal(formatSalaryRange('international_usd',[1500,2500]),'US$ 1,500–2,500');
+ assert.equal(formatSalaryRange('clt_brl',[5000,7000]),'R$ 5,000–7,000');
+ assert.equal(formatSalaryRange('clt_brl',['invalid',7000]),null);
+ const html=renderToStaticMarkup(React.createElement(KnowledgeField,{value:salary.value}));
+ assert.ok(html.includes('US$ 1,500–2,500'));assert.ok(html.includes('R$ 5,000–7,000'));
+ const summary=sectionsFor(modern,'profile').find(s=>s.key==='background')!;
+ assert.equal(summary.value,'Software engineer');
+ assert.deepEqual(fieldChange(modern,{...summary,value:'New summary'}).p_replacement,[{en:'New summary'}]);
 });

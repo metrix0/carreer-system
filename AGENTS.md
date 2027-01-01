@@ -10,7 +10,7 @@ Run only the task the owner requests or explicitly schedules. Never chain tasks,
 
 ## 2. Gather
 
-1. Read **Knowledge → Gather prerequisites** every run. Check current qualifications, availability, contracts, location, salary rules and additional criteria. Document confirmed mismatches and block uncertain matches from Apply.
+1. Read **Knowledge → Job preferences** every run. Check current qualifications, availability, contracts, location, salary rules and additional criteria. Document confirmed mismatches and block uncertain matches from Apply.
 2. Search relevant Portuguese and English portals and employer sites. Verify each opening and deduplicate by requisition, URL, aliases and receipts. Never fill forms or contact employers during Gather.
 3. **Rate before saving.** Use 0–5 stars for fit, pay, career value and owner preferences. Zero is valid. Preserve owner ratings. Five stars automatically flags the job.
 4. Save one job with company, role, posting link, portal, pay, location, remote policy, contract, deadline, requirements, eligibility evidence, rating and rationale. Preserve the original Gathered at timestamp.

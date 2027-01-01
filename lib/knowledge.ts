@@ -5,11 +5,11 @@ export interface CandidateKnowledge {
  identity:Record<string,KnowledgeValue>;
  identity_updated_at:string|null;
 }
-export function knowledgeLabel(key:string){const labels:Record<string,string>={gather_prerequisites:'Additional search rules',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'English',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
+export function knowledgeLabel(key:string){const labels:Record<string,string>={gather_prerequisites:'Legacy search notes',eligibility:'Work location',availability:'Availability & contracts',search_criteria:'Roles & working conditions',background:'Professional summary',targets_gross_monthly:'Contract targets (gross per month)',clt_brl:'CLT',pj_brl:'PJ',international_usd:'International contractor',internship_brl:'Internship',undisclosed_salary:'Undisclosed pay',target_policy:'Target policy',minimum_brl_monthly:'Minimum monthly salary (BRL)',desired_brl_monthly:'Target monthly salary (BRL)',unknown_salary_blocks:'Exclude jobs without a stated salary','pt-BR':'Português',en:'English',cpf:'CPF',rg:'RG',application_writing:'Application answers',document_title:'Document title'};
  return Object.hasOwn(labels,key)?labels[key]:key.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());}
 
 const groups = {
-  gather:['eligibility','availability','compensation','gather_prerequisites','search_criteria'],
+  gather:['eligibility','availability','compensation','search_criteria','gather_prerequisites'],
   profile:['candidate','contact','location','languages','background','compensation'],
   experience:['experience','employment_history','skills','projects'],
   education:['education','education_history'],
@@ -19,7 +19,12 @@ const groups = {
 };
 export type Group=keyof typeof groups;
 export type KnowledgeSection={group:Group;key:string;title:string;value:KnowledgeValue;source?:'cv'};
-const payKeys=['minimum_brl_monthly','desired_brl_monthly'];
+const payKeys=['targets_gross_monthly','undisclosed_salary','target_policy','minimum_brl_monthly','desired_brl_monthly'];
+export function formatSalaryRange(key:string,value:KnowledgeValue):string|null {
+  const currency=key==='international_usd'?'US$': ['clt_brl','pj_brl','internship_brl'].includes(key)?'R$':null;
+  if(!currency||!Array.isArray(value)||value.length!==2||!value.every(n=>typeof n==='number'&&Number.isFinite(n)))return null;
+  return currency+' '+value.map(n=>Number(n).toLocaleString('en-US')).join('–');
+}
 export function isRecord(value: KnowledgeValue):value is Record<string,KnowledgeValue>{
   return !!value&&typeof value==='object'&&!Array.isArray(value);
 }
@@ -30,16 +35,19 @@ export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSectio
   const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)):groups[group].filter(key=>key!=='cv_overrides');
   const sections:KnowledgeSection[]=[];
   for(const key of keys){
-    if(!Object.hasOwn(doc,key)&&key!=='gather_prerequisites')continue;
-    let value:KnowledgeValue=Object.hasOwn(doc,key)?doc[key]:{};
+    if(!Object.hasOwn(doc,key))continue;
+    let value:KnowledgeValue=doc[key];
     let title=knowledgeLabel(key);
+    if(key==='background'&&group==='profile'&&isRecord(value)&&Object.keys(value).length===1&&typeof value.en==='string')value=value.en;
     if(key==='compensation'&&group!=='identity'){
       const gather=group==='gather';
       if(isRecord(value)){
-        value=Object.fromEntries(Object.entries(value).filter(([k])=>payKeys.includes(k)===gather));
+        const pay=value;
+        value=gather?Object.fromEntries(payKeys.filter(k=>Object.hasOwn(pay,k)).map(k=>[k,pay[k]])):
+          Object.fromEntries(Object.entries(pay).filter(([k])=>!payKeys.includes(k)));
         if(!Object.keys(value).length)continue;
       }else if(gather)continue;
-      title=gather?'Salary requirements':'Pay history & estimates';
+      title=gather?'Salary targets':'Pay history';
     }
     sections.push({key,group,title,value});
   }
@@ -54,6 +62,8 @@ export function fieldChange(data:CandidateKnowledge,section:KnowledgeSection){
   const doc=identity?data.identity:data.knowledge;
   const original=doc[key];
   let next=value;
+  // Preserve the CV projection's canonical background.en storage while editing one summary.
+  if(!identity&&key==='background'&&isRecord(original)&&typeof value==='string')next={...original,en:value};
   if(!identity&&key==='compensation'&&isRecord(original)&&isRecord(value)){
     const hidden=Object.entries(original).filter(([k])=>payKeys.includes(k)!==(group==='gather'));
     next={...value,...Object.fromEntries(hidden)};

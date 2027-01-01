@@ -8,12 +8,12 @@ import {cvProfiles,cvKnowledgeSections} from '@/app/cv/knowledge';
 import KnowledgeEditor,{FieldType,blank} from './knowledge-editor';
 
 const categories=[
-  ['gather','Gather prerequisites',ListChecks],
+  ['gather','Job preferences',ListChecks],
   ['profile','Profile',UserRound],
   ['experience','Work & skills',BriefcaseBusiness],
   ['education','Education',GraduationCap],
   ['answers','Application answers',MessageSquareText],
-  ['documents','Sources & metadata',FileText],
+  ['documents','Sources',FileText],
   ['other','Other knowledge',Folder],
   ['identity','Private identity',LockKeyhole]
 ] as const;
@@ -87,7 +87,7 @@ function Library(){
   ]}));
   const current=groups.find(g=>g.id===group)!;
   const shown=searching?groups.flatMap(g=>g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
-  const rules=data.knowledge.gather_prerequisites??{};
+  const rules=data.knowledge.search_criteria??{};
   const newRule=adding&&draft?.group==='gather'&&isRecord(rules);
   const duplicate=draft&&adding&&(Object.hasOwn(newRule?rules:draft.group==='identity'?data.identity:data.knowledge,draft.key.trim())||(!newRule&&draft.group!=='identity'&&draft.key.trim()==='cv_overrides'));
   const updated=group==='identity'?data.identity_updated_at:data.updated_at;
@@ -97,7 +97,7 @@ function Library(){
   }
   async function save(){
     if(!draft||!data||duplicate||busy)return;
-    const change=newRule?{...draft,key:"gather_prerequisites",value:{...rules,[draft.key.trim()]:draft.value}}:adding?{...draft,key:draft.key.trim()}:draft;
+    const change=newRule?{...draft,key:"search_criteria",value:{...rules,[draft.key.trim()]:draft.value}}:adding?{...draft,key:draft.key.trim()}:draft;
     if(!change.key||(adding&&!draft.key.trim()))return;
     setError('');setBusy(true);
     try{
@@ -107,7 +107,7 @@ function Library(){
         return;
       }
       setData(result);setDraft(null);
-      setStatus((newRule?'Prerequisite':knowledgeLabel(change.key))+' saved.');
+      setStatus((newRule?'Preference':knowledgeLabel(change.key))+' saved.');
       if(adding){
         const target=change.group==='identity'?'identity':categories.find(([id])=>id!=='identity'&&sectionsFor(result,id).some(s=>s.key===change.key))?.[0];
         setGroup(target??'other');
@@ -131,11 +131,11 @@ function Library(){
       <div className="k-heading">
         <div><h1>{searching?'Search results':current.name}</h1>
           {searching?<p>{shown.length} matching sections{!revealed&&' · Private identity hidden'}</p>
-            :group==='gather'?<p>Agents check these rules before looking for jobs.</p>
+            :group==='gather'?<p>Roles, compensation, work location and availability.</p>
             :updated&&<p>Updated {new Date(updated).toLocaleDateString('en-GB')}</p>}
         </div>
         {!searching&&!draft&&!locked&&(group==='gather'?
-          <button className="primary" onClick={()=>isRecord(rules)?edit({group:'gather',title:'New prerequisite',key:'',value:''},true):edit(current.sections.find(s=>s.key==='gather_prerequisites')!)}><Plus size={15}/>Add prerequisite</button>:
+          <button className="primary" onClick={()=>isRecord(rules)?edit({group:'gather',title:'New preference',key:'',value:''},true):edit(current.sections.find(s=>s.key==='search_criteria')!)}><Plus size={15}/>Add preference</button>:
           <button className="primary" onClick={()=>edit({group:group==='identity'?'identity':'other',key:'',title:'New entry',value:''},true)}><Plus size={15}/>Add entry</button>)}
       </div>
       {!draft&&!cv&&!cvError&&(searching||['gather','profile','experience','education'].includes(group))&&<p className="knowledge-note" role="status">Loading linked CV fields…</p>}
@@ -145,7 +145,7 @@ function Library(){
         <fieldset disabled={busy}>
           <h2>{draft.title}</h2>
           {adding&&<>
-            <label>{newRule?"Prerequisite name":"Entry name"}<input required pattern=".*\S.*" value={draft.key} onChange={e=>setDraft({...draft,key:e.target.value})}/></label>
+            <label>{newRule?"Preference name":"Entry name"}<input required pattern=".*\S.*" value={draft.key} onChange={e=>setDraft({...draft,key:e.target.value})}/></label>
             {duplicate&&<p role="alert">This name already exists. Edit the saved entry instead.</p>}
             {draft.group==='other'&&<p>Custom entries appear in Other knowledge.</p>}
             <FieldType type={type} change={t=>{setType(t);setDraft({...draft,value:blank(t)});}}/>
