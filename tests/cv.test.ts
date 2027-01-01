@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applicationContext, parseProfile } from '../app/cv/profile';
 import { draftFrom, webLink } from '../app/cv/draft';
-import { renderSummary } from '../app/cv/markdown';
+import { renderCvSummary, renderSummary } from '../app/cv/markdown';
 import { moveSkill, reorder } from '../app/cv/order';
 
 test('reordering preserves the source and moves the whole entry', () => {
@@ -70,6 +70,21 @@ test('summary supports Markdown without active HTML, embeds or unsafe links', ()
   assert.match(html, /<li>two<\/li>/);
   const attack = renderSummary('<svg onload="alert(1)"> ![photo](https://example.org/img) [bad](javascript:alert) [local](/admin)');
   assert.doesNotMatch(attack, /<svg|<img|href="(?:javascript:|\/admin)/);
+});
+
+test('the CV emphasizes only the first two prose lines and preserves Markdown structure', () => {
+  const summary = renderCvSummary('Built a **dashboard**.\nLaunched **five sites**.\nWorked on APIs.\n\n- Wrote tests');
+  assert.deepEqual(summary.lead, ['Built a <strong>dashboard</strong>.', 'Launched <strong>five sites</strong>.']);
+  assert.match(summary.body, /<p>Worked on APIs\.<\/p>/);
+  assert.match(summary.body, /<li>Wrote tests<\/li>/);
+
+  const separated = renderCvSummary('First line\n\nSecond line\n\nThird line');
+  assert.deepEqual(separated.lead, ['First line', 'Second line']);
+  assert.match(separated.body, /<p>Third line<\/p>/);
+
+  const literal = renderCvSummary('**Opened\non the next line**\n<iframe>\n\n- Wrote tests');
+  assert.deepEqual(literal.lead, ['<strong>Opened<br>\non the next line</strong>', '&lt;iframe&gt;']);
+  assert.match(literal.body, /<li>Wrote tests<\/li>/);
 });
 
 test('draft web links reject credentials and executable protocols', () => {

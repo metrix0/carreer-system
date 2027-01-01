@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Github, Globe2, Linkedin, Mail, Phone } from 'lucide-react';
 import { webLink, type Draft } from './draft';
-import { renderSummary } from './markdown';
+import { renderCvSummary } from './markdown';
 import s from './cv.module.css';
 
 const label = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
@@ -25,20 +25,26 @@ export function DocumentMasthead({draft: d, letter = false}: {draft: Draft; lett
     </svg>}</Name>
     {d.headline && <div className={s.headline}>{d.headline}</div>}
     <div className={s.contact}>
+      {!letter && d.languages && <strong>{d.languages}</strong>}
       {d.email && <span><Mail/>{d.email}</span>}
       {d.phone && <span><Phone/>{d.phone}</span>}
       {d.portfolio && <span><Globe2/><Link url={d.portfolio}/></span>}
       {d.linkedin && <span><Linkedin/><Link url={d.linkedin}>LinkedIn</Link></span>}
       {d.github && <span><Github/><Link url={d.github}>GitHub</Link></span>}
-      {!letter && d.languages && <span>{d.languages}</span>}
     </div>
   </header>;
 }
 
 function Introduction({d}: {d: Draft}) {
+  const { lead, body } = renderCvSummary(d.summary);
   return <>
     <DocumentMasthead draft={d}/>
-    {d.summary.trim() && <div className={s.summary} dangerouslySetInnerHTML={{__html: renderSummary(d.summary)}}/>}
+    {(lead.length > 0 || body) && <div className={s.summary}>
+      {lead.length > 0 && <div className={s.summaryLead}>
+        {lead.map((line, i) => <p key={i} dangerouslySetInnerHTML={{__html: line}}/>)}
+      </div>}
+      {body && <div dangerouslySetInnerHTML={{__html: body}}/>}
+    </div>}
   </>;
 }
 

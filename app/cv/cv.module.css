@@ -212,6 +212,7 @@ html:has(.page) { scrollbar-gutter: auto; }
 .headline { margin-top: 3px; color: var(--cv-gold); font-size: 13px; font-weight: 600; }
 .contact { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 13px; margin-top: 12px; font-size: 10px; }
 .contact span { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
+.masthead .contact strong { color: var(--cv-cream); font-weight: 600; }
 .contact svg { width: 12px; height: 12px; flex: none; color: var(--cv-gold); stroke-width: 1.7; }
 .masthead .contact a { color: var(--cv-cream); text-decoration: none; font-weight: 400; }
 .masthead .contact a:hover { text-decoration: underline; }
@@ -232,7 +233,17 @@ html:has(.page) { scrollbar-gutter: auto; }
 .summary { font-size: 13px; line-height: 1.48; margin: 12px 0 15px; break-inside: avoid; }
 .summary :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4, h5, h6) { font: inherit; color: inherit; margin: 0; }
 .summary :is(h1,h2,h3,h4,h5,h6) { font-weight: 600; color: var(--cv-ink); }
-.summary > * + * { margin-top: 5px; }
+.summary > * + * { margin-top: 7px; }
+.summaryLead {
+  padding: 10px 13px;
+  border-radius: 6px;
+  background: var(--cv-tint);
+  color: var(--cv-ink);
+  font-size: 14px;
+  line-height: 1.46;
+}
+.summary .summaryLead p + p { margin-top: 3px; }
+.summary .summaryLead strong { color: var(--cv-bronze); }
 .summary :is(ul,ol) { padding-left: 22px; }
 .summary pre { white-space: pre-wrap; }
 .summary blockquote { padding-left: 10px; border-left: 2px solid var(--cv-line); }
@@ -255,22 +266,23 @@ html:has(.page) { scrollbar-gutter: auto; }
   align-items: baseline;
   flex-wrap: wrap;
   gap: 3px 12px;
-  padding: 9px 0 11px;
-  margin-bottom: 20px;
+  padding: 9px 0 0;
+  margin-bottom: 23px;
   border-top: 2px solid #ad7444;
-  border-bottom: 1px solid var(--cv-line);
   color: var(--cv-muted);
   font-size: 11px;
   break-inside: avoid;
 }
 .continuation strong { font: 700 20px/1.1 var(--cv-display); letter-spacing: -.035em; }
-.qualifications section + section { margin-top: 21px; }
+.qualifications .band::after { content: none; }
+.qualifications section + section { margin-top: 24px; }
 .skillsList { margin: 0; }
-.skills { padding: 5px 0; border-bottom: 1px solid var(--cv-line); line-height: 1.4; break-inside: avoid; }
+.skills { padding: 5px 0; line-height: 1.4; break-inside: avoid; }
 .skills dt { display: inline; margin-right: 7px; color: var(--cv-bronze); font-weight: 600; }
 .skills dt:empty { display: none; }
 .skills dd { display: inline; margin: 0; }
-.study { padding: 8px 0; border-bottom: 1px solid var(--cv-line); break-inside: avoid; }
+.study { padding: 7px 0; break-inside: avoid; }
+.study + .study { margin-top: 3px; }
 .study strong { font: 700 16px/1.2 var(--cv-display); }
 .study strong + div { margin-top: 2px; color: var(--cv-muted); }
 .extra { white-space: pre-line; margin-top: 8px; font-weight: 600; }
