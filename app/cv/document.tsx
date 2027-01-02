@@ -142,7 +142,7 @@ function Sheets({d, first, scale, section, onCount}: {
     </div>);
 }
 
-export default function Document({draft, zoom}: {draft: Draft; zoom: number}) {
+export default function Document({draft, zoom, id}: {draft: Draft; zoom: number; id?: string}) {
   const viewer = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(816);
   const [experiencePages, setExperiencePages] = useState(1);
@@ -153,7 +153,7 @@ export default function Document({draft, zoom}: {draft: Draft; zoom: number}) {
     return () => observer.disconnect();
   }, []);
   const scale = Math.min(1, Math.max(0.25, width/816)) * zoom / 100;
-  return <div className={s.viewer} ref={viewer} lang={draft.locale} aria-label="CV pages" tabIndex={0}>
+  return <div id={id} className={s.viewer} ref={viewer} lang={draft.locale} aria-label="CV pages" tabIndex={0}>
     <Sheets d={draft} first={1} scale={scale} section="experience" onCount={setExperiencePages}/>
     <Sheets d={draft} first={1 + experiencePages} scale={scale} section="qualifications" onCount={setQualificationsPages}/>
     <span className={s.end}>{experiencePages + qualificationsPages} {draft.locale === 'pt' ? 'páginas' : 'pages'} · US Letter</span>

@@ -100,6 +100,10 @@ async function check(browser, width) {
     await modal.getByRole('button',{name:'Print / Save PDF'}).click();
     assert.equal(await frame.evaluate(()=>window.printed),true);
     assert.equal(await frame.locator('#cover header').count(),1);
+    assert.equal(await frame.locator('#cover h1').textContent(),'Cover letter');
+    const cvLink=frame.getByRole('link',{name:'CV',exact:true});
+    assert.equal(await cvLink.getAttribute('href'),'about:srcdoc#cv-start');
+    assert.equal(await frame.locator('#cv-start [data-page="1"]').count(),1);
     assert.match(await frame.locator('#cover h1').evaluate(el => getComputedStyle(el).fontFamily), /CV Syne/);
     assert.match(await frame.locator('[data-page="2"]').innerText(), /React, CSS/);
     return frame.locator('#cover').innerText();
@@ -108,6 +112,11 @@ async function check(browser, width) {
   assert.match(letter,/Northline/);
   assert.match(letter,/express my interest/);
   assert.match(letter,/trip planner for cyclists/);
+  assert.match(letter,/Job posting excerpt/i);
+  assert.match(letter,/Build interfaces for passengers\./);
+  const cvFrame=page.frames().find(f=>f!==page.mainFrame());
+  await cvFrame.getByRole('link',{name:'CV',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('dialog iframe')?.contentWindow?.location.hash==='#cv-start');
   await page.screenshot({path:'test-results/cv-preview-'+width+'.png'});
   await modal.getByRole('button',{name:'Edit',exact:true}).click();
   await byLabel('Saved job').selectOption('');

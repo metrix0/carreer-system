@@ -5,7 +5,7 @@ import { Failure, type ApprovedProfile } from './profile';
 export const jobFields = [
   { key: 'company', label: 'Company', limit: 160, required: true },
   { key: 'position', label: 'Position', limit: 160, required: true },
-  { key: 'description', label: 'Job description excerpt', limit: 440, required: false },
+  { key: 'description', label: 'Job posting excerpt', limit: 440, required: false },
 ] as const;
 
 type Option = { value: string; label: string };
