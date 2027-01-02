@@ -35,6 +35,7 @@ async function check(browser, width) {
     }
     const table=url.pathname.replace('/rest/v1/','');
     if(table==='rpc/get_cv_source')return route.fulfill({json:profile});
+    if(table==='rpc/get_follow_up_scan')return route.fulfill({body:width===1360?JSON.stringify(stamp):'null',contentType:'application/json'});
     if(req.method()==='GET'){
       if(table==='applications' && url.searchParams.has('id'))return route.fulfill({json:[{description:'Build interfaces for passengers.'}]});
       if(['applications','dashboard_jobs'].includes(table))return route.fulfill({json:[job]});
@@ -47,6 +48,13 @@ async function check(browser, width) {
     if(window===window.top)localStorage.setItem('sb-obwktteidluebaksfhju-auth-token',JSON.stringify(token));
   },session);
   await page.goto(origin);
+  const replies=page.getByRole('region',{name:'Followed up'});
+  if(width===1360) {
+    await replies.getByText('Gmail checked through').waitFor();
+    assert.equal(await replies.locator('time').getAttribute('datetime'),stamp);
+  } else {
+    await replies.getByText('No Gmail scan recorded yet.').waitFor();
+  }
   await page.getByRole('button',{name:'Generate CV'}).click();
   const modal=page.getByRole('dialog');
   const byLabel = label=>modal.getByLabel(label).first();

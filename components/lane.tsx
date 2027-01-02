@@ -5,8 +5,9 @@ import {dateLabel,safeUrl} from '@/lib/model';
 import {sharedBrowserUrl} from '@/lib/shared-browser';
 import SubmissionDetails from './submission-details';
 
-type Props={finish:(task:Action)=>void;lane:Lane;rows:Entry[];edit:(job:Job,receipt:boolean)=>void;archive:(job:Job)=>void};
+type Props={finish:(task:Action)=>void;lane:Lane;rows:Entry[];edit:(job:Job,receipt:boolean)=>void;archive:(job:Job)=>void;emailScan?:string|null};
 const fullDate=new Intl.DateTimeFormat('en-GB',{timeZone:zone,dateStyle:'medium'});
+const scanDate=new Intl.DateTimeFormat('en-GB',{timeZone:zone,dateStyle:'medium',timeStyle:'short'});
 function Timestamp({value}:{value?:string|null}){
   if(!value)return <>—</>;
   return <time dateTime={value} title={fullDate.format(new Date(value))}>{dateLabel(value)}</time>;
@@ -20,7 +21,7 @@ function Stars({value,manual}:{value:number|null;manual:boolean}){
   </span>;
 }
 
-function JobDetails({row,edit,archive,finish}:{row:Entry}&Omit<Props,'rows'|'lane'>){
+function JobDetails({row,edit,archive,finish}:{row:Entry}&Pick<Props,'edit'|'archive'|'finish'>){
   const {job,messages,flags}=row;
   const synthetic=job.source_key.startsWith("synthetic:");
   const url=safeUrl(job.source_url), shared=sharedBrowserUrl(job.source_url);
@@ -61,7 +62,7 @@ function JobDetails({row,edit,archive,finish}:{row:Entry}&Omit<Props,'rows'|'lan
   </>;
 }
 
-export default function LaneTable({lane,rows,edit,archive,finish}:Props){
+export default function LaneTable({lane,rows,edit,archive,finish,emailScan}:Props){
   const jobs=lane==='Jobs';
   const [sort,setSort]=useState<{key:SortKey|null;asc:boolean}>({key:jobs?null:'date',asc:false});
   const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
@@ -122,5 +123,9 @@ export default function LaneTable({lane,rows,edit,archive,finish}:Props){
     })}
     </tbody></table>
     {!rows.length&&<p className="empty">{jobs?'No jobs here yet.':'No positive replies here yet.'}</p>}
+    {!jobs&&<p className="email-scan" aria-live="polite">
+      {emailScan?<><span>Gmail checked through</span> <time dateTime={emailScan}>{scanDate.format(new Date(emailScan))}</time> <span>(São Paulo)</span></>:
+        emailScan===null?'No Gmail scan recorded yet.':'Gmail scan marker unavailable.'}
+    </p>}
   </section>;
 }

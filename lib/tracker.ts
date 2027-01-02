@@ -12,12 +12,14 @@ async function read<T>(table:string, fields:string, order='id'){
 }
 
 export async function loadBoard():Promise<Board>{
-  const [jobs,actions,portals,cvs]=await Promise.all([
+  const [jobs,actions,portals,cvs,scan]=await Promise.all([
     read<Job>('dashboard_jobs','*'),read<Action>('tasks','*'),read<Portal>('portal_sessions','*','portal'),
-    read<{id:string;application_id:string;created_at:string}>('application_cvs','id,application_id,created_at')
+    read<{id:string;application_id:string;created_at:string}>('application_cvs','id,application_id,created_at'),
+    Promise.resolve(supabase.rpc('get_follow_up_scan')).catch(()=>null)
   ]);
   const latest=new Map(cvs.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(cv=>[cv.application_id,cv.id]));
-  return {jobs:jobs.map(job=>({...job,cv_id:latest.get(job.id)})),actions,portals};
+  const emailScan=!scan||scan.error?undefined:scan.data as string|null;
+  return {jobs:jobs.map(job=>({...job,cv_id:latest.get(job.id)})),actions,portals,emailScan};
 }
 
 export async function saveJob(job:Job|null, changes:Partial<Job>) {

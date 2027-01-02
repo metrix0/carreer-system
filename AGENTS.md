@@ -35,6 +35,8 @@ Recheck prerequisites, deadlines, blockers, receipts and previous handoffs. Clai
 
 Verify the centralized Gmail account against Knowledge’s `contact.recruitment_email`. Read relevant threads, including archived mail and spam. Never modify mail, reply or schedule anything.
 
+Use the [Gmail scan marker](docs/tracker.md#gmail-scan-marker) to resume from the previous completed scan, with a one-day overlap. Set the cutoff at the start of the run. Advance the marker only after the full window has been checked and all results have been saved, even when there are no positives. Keep the prior marker after partial or interrupted checks.
+
 Register only positive progress such as shortlists, next-stage assessments, interview invitations or offers. Exclude receipts, alerts and rejections. Match the original job and preserve its rating. Save one task per thread with the Gmail link and latest positive reply time. Flag uncertain matches separately. Report new positives and unresolved matches with links, ratings and deadlines. The owner handles replies.
 
 ## Shared recruiting rules

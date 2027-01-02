@@ -18,7 +18,7 @@ export type Portal = {
   checked_at: string;
   reason: string;
 };
-export type Board = { jobs: Job[]; actions: Action[]; portals: Portal[] };
+export type Board = { jobs: Job[]; actions: Action[]; portals: Portal[]; emailScan?: string | null };
 export type Lane = 'Jobs' | 'Followed up';
 export type Entry = { job: Job; messages: Action[]; flags: Action[] };
 export type SortKey = 'company' | 'position' | 'importance' | 'date' | 'created_at' | 'portal';

@@ -15,8 +15,9 @@ select private.recruiting_claim('application:<job_uuid>', '<run_uuid>'::uuid, 'a
 | `discovery` | Before a broad search |
 | `application:<job_uuid>` | Before portal work or a job update |
 | `email:<gmail_thread_id>` | Before a thread update, after claiming the matched job |
+| `follow-up:<normalized_mailbox>` | Before a scan that can advance the Gmail marker |
 
-Read-only mail checks need no claim. Skip busy resources. Renew before actions and writes, after long calls and at least once a minute. Claims expire after 15 minutes. Stop on errors or lost claims. Release in reverse order on every exit, including handoff.
+Read-only mail checks that leave the marker unchanged need no claim. Skip busy resources. Renew before actions and writes, after long calls and at least once a minute. Claims expire after 15 minutes. Stop on errors or lost claims. Release in reverse order on every exit, including handoff.
 
 For headless Edge via RDC, follow `%USERPROFILE%\AI-Apps\READMEAI.md`. Lock the shared browser before opening `%LOCALAPPDATA%\AI-Browser\UserData`. Leave visible sessions untouched. Close only your headless context before releasing the lock. See the [Windows launcher installer](../scripts/shared-browser/install.ps1).
 
@@ -46,5 +47,26 @@ Reuse `applications.source_key`. Preserve `created_at`, aliases and existing `so
 Assign personal actions to `Candidate` and research or recovery to `Agent`. Keep uncertain jobs out of both queues until verified. Use `next_action` for waiting. Preserve `[dismissed]` notes. Set `status='completed'` and `completed_at` together only after verified resolution.
 
 Upsert by actual `gmail_thread_id` with a verified `#all/<threadId>` URL, short safe title, `responsible='Candidate'` and verified deadlines. Set `application_id`, `last_stage` and latest positive inbound `positive_at` for matched positives. Leave all three null for uncertain matches. New actions are pending. Reopen completed tasks only for newer actionable mail and clear `completed_at` atomically. Never infer submission or interview dates from a positive reply.
+
+### Gmail scan marker
+
+1. Verify the Gmail account against Knowledge. Normalize the address with `lower(btrim(...))`. For a regular scan, acquire `follow-up:<normalized_mailbox>` with the run UUID before reading the marker. If another run holds the claim, skip the scan and report it.
+2. Use the recruiting SQL connection to read the cutoff and previous marker in one query. Save the exact cutoff for this run.
+
+   ```sql
+   select date_trunc('second', statement_timestamp()) as scan_cutoff,
+          (select scanned_through from private.follow_up_scans
+           where mailbox = lower(btrim('<verified Gmail address>'))) as previous_cutoff;
+   ```
+
+3. Check relevant inbound mail through the cutoff, including archived mail and spam. With a marker, start one day before `previous_cutoff`. Use Gmail `after:` and `before:` with Unix seconds to keep the search window independent of time zones. Include the boundary seconds and use the message receipt time to exclude mail past the exact cutoff. With no marker, search all available relevant mail through the cutoff. Read every result page. Reuse existing tasks for mail found in the overlap and preserve any newer `positive_at` value. If the search or a required thread update is incomplete, leave the marker unchanged.
+4. After all results, including unresolved matches, have been recorded and verified, advance the marker with the original cutoff. Do this even when there are no positives. Owner-requested partial or historical scans leave the marker unchanged. Verify the returned cutoff and release the claim.
+
+   ```sql
+   select private.advance_follow_up_scan('<verified Gmail address>', '<run_uuid>'::uuid,
+                                         '<scan_cutoff>'::timestamptz);
+   ```
+
+The dashboard shows **Gmail checked through** below Followed up for the currently configured account. Report the covered window with the run results.
 
 

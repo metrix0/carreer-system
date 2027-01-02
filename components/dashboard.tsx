@@ -137,7 +137,8 @@ function Workspace(){
           <button onClick={()=>restore(job)}><Undo2 size={14}/>Restore</button>
         </div>)}
       </section>:<div className="board">{lanes.map(lane=>
-        <LaneTable key={lane} lane={lane} rows={rows[lane]} edit={(job,receipt)=>setForm({job,receipt})} archive={archiveJob} finish={finish}/>
+        <LaneTable key={lane} lane={lane} rows={rows[lane]} emailScan={sync==='ok'?board.emailScan:undefined}
+          edit={(job,receipt)=>setForm({job,receipt})} archive={archiveJob} finish={finish}/>
       )}</div>}
     </main>
     {panel==='sessions'&&<Dialog title="Portal sessions" onClose={close}>
