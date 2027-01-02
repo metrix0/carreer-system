@@ -19,7 +19,8 @@ export function DocumentMasthead({draft: d, letter = false}: {draft: Draft; lett
   const Name = letter ? 'div' : 'h1';
   const headline = d.headline.filter(Boolean).join(' | ');
   const education = letter ? undefined : currentEducationHeading(d);
-  return <header className={s.masthead} data-photo={photo} data-letter={letter}>
+  const website = d.portfolio && <span><Globe2/><Link url={d.portfolio}/></span>;
+  const details = <>
     {photo && <img src={d.photo} referrerPolicy="no-referrer" alt="" onError={() => setFailed(d.photo)}/>}
     <Name className={s.name}><span>{d.name}</span>{!letter && d.flag && <svg viewBox="0 0 28 20" role="img" aria-label={pt ? 'Brasil' : 'Brazil'}>
       <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
@@ -32,10 +33,17 @@ export function DocumentMasthead({draft: d, letter = false}: {draft: Draft; lett
       {!letter && d.languages && <strong>{d.languages}</strong>}
       {d.email && <span><Mail/>{d.email}</span>}
       {d.phone && <span><Phone/>{d.phone}</span>}
-      {d.portfolio && <span><Globe2/><Link url={d.portfolio}/></span>}
+      {!letter && website}
       {d.linkedin && <span><Linkedin/><Link url={d.linkedin}>LinkedIn</Link></span>}
       {d.github && <span><Github/><Link url={d.github}>GitHub</Link></span>}
     </div>
+  </>;
+
+  return <header className={s.masthead} data-photo={photo} data-letter={letter}>
+    {letter ? <>
+      <div className={s.letterIdentity}>{details}</div>
+      {website && <div className={s.contact + ' ' + s.letterWebsite}>{website}</div>}
+    </> : details}
   </header>;
 }
 

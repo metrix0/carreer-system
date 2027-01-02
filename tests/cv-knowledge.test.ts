@@ -28,7 +28,7 @@ test('the CV headline uses the localized, visible program in progress', () => {
   cv_usage: {...source.cv_usage, translations:{pt:{[fingerprint(course)]:'Bacharelado em Ciência da Computação'}}},
  };
  const {profile} = cvProfiles(input(enrolled));
- assert.equal(currentEducationHeading(profile.en)?.text,'Computer Science student at EXU');
+ assert.equal(currentEducationHeading(profile.en)?.text,'Computer Science at EXU');
  assert.equal(currentEducationHeading(profile.pt)?.text,'Ciência da Computação · EXU');
  assert.ok(cvUsedPaths(enrolled).has('education_history.0.status'));
 

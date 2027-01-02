@@ -87,6 +87,6 @@ export function currentEducationHeading({education, locale}: Pick<Draft, 'educat
   const subject = study.course.trim().replace(/^(?:bacharelado em|bachelor(?:['’]s)?(?: degree)? in)\s+/i, '');
   const institution = study.institution.trim();
   const school = institution.match(/\(([A-Z][A-Z0-9]{1,})\)$/)?.[1] ?? institution;
-  const text = locale === 'pt' ? `${subject} · ${school}` : `${subject} student at ${school}`;
+  const text = locale === 'pt' ? `${subject} · ${school}` : `${subject} at ${school}`;
   return {text, ref: study.ref};
 }

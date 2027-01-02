@@ -217,7 +217,21 @@ html:has(.page) { scrollbar-gutter: auto; }
 .contact svg { width: 12px; height: 12px; flex: none; color: var(--cv-gold); stroke-width: 1.7; }
 .masthead .contact a { color: var(--cv-cream); text-decoration: none; font-weight: 400; }
 .masthead .contact a:hover { text-decoration: underline; }
-.masthead[data-letter=true] .name { font-size: 31px; }
+.masthead[data-letter=true] {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+  max-width: 620px;
+  margin-inline: auto;
+  padding: 12px 17px 11px;
+}
+.letterIdentity { min-width: 0; }
+.letterIdentity .name { font-size: 27px; }
+.letterIdentity .headline { font-size: 12px; }
+.letterIdentity .contact { margin-top: 5px; gap: 3px 10px; }
+.letterIdentity .contact:empty { display: none; }
+.letterWebsite { flex: none; max-width: 42%; margin-top: 0; }
 
 .band {
   display: flex;

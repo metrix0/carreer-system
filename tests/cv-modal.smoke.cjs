@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const stamp = '2026-04-19T10:00:00Z';
 const profile = {
   updated_at:stamp, revision:'synthetic', source:{
-    candidate:'Alex Rivera', background:{summary:['I build accessible web applications.','Other achievement.'],headline:['Engineer','Applied AI']},
+    candidate:'Alex Rivera', contact:{portfolio:'https://portfolio.example.org', recruitment_email:'alex@example.org'}, background:{summary:['I build accessible web applications.','Other achievement.'],headline:['Engineer','Applied AI']},
     employment_history:[{role:'Engineer',start_date:'2026',responsibilities:['Built accessible forms.']}],
     projects:[{name:'Trip planner',description:'I designed a trip planner for cyclists.'}],
     education_history:[{course:'Computer Science',start_date:'2023'}],
@@ -99,7 +99,15 @@ async function check(browser, width) {
     await frame.evaluate(()=>{window.print=()=>{window.printed=true;};});
     await modal.getByRole('button',{name:'Print / Save PDF'}).click();
     assert.equal(await frame.evaluate(()=>window.printed),true);
-    assert.equal(await frame.locator('#cover header').count(),1);
+    const banner = frame.locator('#cover header');
+    assert.equal(await banner.count(),1);
+    assert.equal(await banner.evaluate(header => {
+      const box = header.getBoundingClientRect();
+      const letter = header.parentElement.getBoundingClientRect();
+      const link = header.querySelector('a[href="https://portfolio.example.org/"]').getBoundingClientRect();
+      return box.height < 100 && Math.abs(box.left + box.right - letter.left - letter.right) < 1
+        && box.right - link.right < 20 && box.bottom - link.bottom < 18;
+    }),true);
     assert.equal(await frame.locator('#cover h1').textContent(),'Cover letter');
     const cvLink=frame.getByRole('link',{name:'CV',exact:true});
     assert.equal(await cvLink.getAttribute('href'),'about:srcdoc#cv-start');
