@@ -147,7 +147,7 @@ html:has(.page) { scrollbar-gutter: auto; }
   --cv-gold: #edb876;
   --cv-line: #e7d5c2;
   --cv-tint: #f6ecdf;
-  --cv-night: #160c08;
+  --cv-night: #1a100c;
   --cv-cream: #fff6ed;
   --cv-display: "CV Syne", "Segoe UI", Arial, sans-serif;
   --cv-body: "CV Poppins", "Segoe UI", Arial, sans-serif;
@@ -181,7 +181,7 @@ html:has(.page) { scrollbar-gutter: auto; }
   padding: 19px 23px 17px;
   border-radius: 9px;
   border-bottom: 2px solid #ac7543;
-  background: radial-gradient(ellipse at 100% 0, #392015, transparent 68%), var(--cv-night);
+  background: var(--cv-night) linear-gradient(90deg, var(--cv-night), #2c1b14);
   color: var(--cv-cream);
   font: 13px/1.4 var(--cv-body);
 }
