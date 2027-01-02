@@ -1,4 +1,4 @@
-import {draftFrom,draftPeriod,type Draft,type Locale,type DraftDates,type DraftJob,type DraftSchool,type DraftProject} from './draft';
+import {currentEducationHeading,draftFrom,draftPeriod,type Draft,type Locale,type DraftDates,type DraftJob,type DraftSchool,type DraftProject} from './draft';
 import type {KnowledgeValue} from '../../lib/knowledge';
 import {localized,publicationRows,publicationSkills,publicationText,translatedItems,historyPeriod,validHistoryDate} from '../../lib/publication.mjs';
 
@@ -52,6 +52,7 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
      });
     }else{result[key]=str(translated);mark(section+'.'+index+'.'+key,result[key]);}
    }
+   if(section==='education_history'&&str(row.status))result.status=str(row.status);
    if(section==='projects'){
     const metric=str(obj(row.metrics).current_candidate_confirmed);mark(section+'.'+index+'.metrics.current_candidate_confirmed',metric);
     result.metric=str(localized(source,locale,metric));
@@ -66,10 +67,15 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
  const grade=obj(source.cv_usage).show_grade===true&&typeof average==='number'?
   (locale==='pt'?'Média: '+average.toFixed(1).replace('.',','):'Average: '+average.toFixed(1))+'/'+(typeof scale==='number'?scale:10):'';
  if(grade){mark('education.average_self_reported_out_of_10',average);mark('education.average_scale',scale);}
- return {...base,...root,headline,summary,groups,languages,grade,
+ const draft={...base,...root,headline,summary,groups,languages,grade,
   education:projected.education_history as DraftSchool[],
   experience:projected.employment_history as DraftJob[],
   projects:projected.projects as DraftProject[]};
+ if(used){
+  const educationHeading=currentEducationHeading(draft);
+  if(educationHeading?.ref)used.add(educationHeading.ref+'.status');
+ }
+ return draft;
 }
 export function cvProfiles(raw:unknown){
  const payload=obj(raw),source=obj(payload.source);

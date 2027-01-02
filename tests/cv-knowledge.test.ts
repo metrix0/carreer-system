@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cvProfiles,cvUsedPaths,cvGenerationProfile} from '../app/cv/knowledge';
-import {draftPeriod} from '../app/cv/draft';
+import {currentEducationHeading,draftPeriod} from '../app/cv/draft';
 import {approvedProfile} from '../server/cv/profile';
 import {customize} from '../server/cv/content';
 import {printInput} from '../server/cv/builder';
@@ -20,6 +20,28 @@ const source={
  cv_usage:{limits:{cv:caps,website:{...caps,employment_history:1}},show_grade:false,translations:{pt:{[fingerprint('Canonical summary')]:'Resumo canônico',[fingerprint('Engineer')]:'Engenheiro'}}},
 };
 const input=(s:unknown=source)=>({source:s,updated_at:'2027-01-01T00:00:00Z',revision:'revision'});
+test('the CV headline uses the localized, visible program in progress', () => {
+ const course = 'Bachelor’s degree in Computer Science';
+ const enrolled = {
+  ...source,
+  education_history: [{course, institution:'Example University (EXU)', start_date:'2023', status:'Cursando'}],
+  cv_usage: {...source.cv_usage, translations:{pt:{[fingerprint(course)]:'Bacharelado em Ciência da Computação'}}},
+ };
+ const {profile} = cvProfiles(input(enrolled));
+ assert.equal(currentEducationHeading(profile.en)?.text,'Computer Science student at EXU');
+ assert.equal(currentEducationHeading(profile.pt)?.text,'Ciência da Computação · EXU');
+ assert.ok(cvUsedPaths(enrolled).has('education_history.0.status'));
+
+ const completed = {...enrolled, education_history:[{...enrolled.education_history[0], status:'Completed'}]};
+ assert.equal(currentEducationHeading(cvProfiles(input(completed)).profile.en), undefined);
+ assert.ok(!cvUsedPaths(completed).has('education_history.0.status'));
+
+ const hidden = {...enrolled, cv_usage:{...enrolled.cv_usage, limits:{
+  ...enrolled.cv_usage.limits, cv:{...caps, education_history:0},
+ }}};
+ assert.equal(currentEducationHeading(cvProfiles(input(hidden)).profile.en), undefined);
+});
+
 test('all outputs use source order and numerical prefixes; no entry IDs needed',()=>{
  const profile=cvProfiles(input()).profile;
  assert.deepEqual(profile.en.experience.map(r=>r.employer),['Company','New employer']);

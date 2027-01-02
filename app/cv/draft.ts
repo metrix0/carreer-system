@@ -31,7 +31,7 @@ export function draftPeriod(dates: DraftDates, locale: Locale) {
   return dates.labelOverride ?? (validHistoryDate(dates.start_date) ? historyPeriod({}, locale, dates).value : '');
 }
 export type DraftJob = {role:string;employer:string;dates:DraftDates;responsibilities:string[];ref?:string;stack?:string[];integrations?:string[]};
-export type DraftSchool = {course:string;institution:string;dates:DraftDates;ref?:string};
+export type DraftSchool = {course:string;institution:string;dates:DraftDates;status?:string;ref?:string};
 export type DraftProject = {name:string;description:string;url:string;responsibilities:string[];stack:string[];ref?:string;metric?:string};
 
 export function draftFrom(value: unknown, locale: Locale = 'en') {
@@ -78,3 +78,15 @@ export function draftFrom(value: unknown, locale: Locale = 'en') {
 }
 
 export type Draft = ReturnType<typeof draftFrom>;
+
+export function currentEducationHeading({education, locale}: Pick<Draft, 'education' | 'locale'>) {
+  const study = education.find(({course, institution, status}) =>
+    !!course.trim() && !!institution.trim() && /^(?:cursando|em andamento|in progress|enrolled|ongoing)$/i.test(status ?? ''));
+  if (!study) return;
+
+  const subject = study.course.trim().replace(/^(?:bacharelado em|bachelor(?:['’]s)?(?: degree)? in)\s+/i, '');
+  const institution = study.institution.trim();
+  const school = institution.match(/\(([A-Z][A-Z0-9]{1,})\)$/)?.[1] ?? institution;
+  const text = locale === 'pt' ? `${subject} · ${school}` : `${subject} student at ${school}`;
+  return {text, ref: study.ref};
+}

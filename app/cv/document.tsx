@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Github, Globe2, Linkedin, Mail, Phone } from 'lucide-react';
-import { webLink, draftPeriod, type Draft } from './draft';
+import { currentEducationHeading, webLink, draftPeriod, type Draft } from './draft';
 import { renderCvSummary } from './markdown';
 import s from './cv.module.css';
 
@@ -17,13 +17,17 @@ export function DocumentMasthead({draft: d, letter = false}: {draft: Draft; lett
   const [failed, setFailed] = useState('');
   const photo = !letter && !!d.photo && d.photo !== failed;
   const Name = letter ? 'div' : 'h1';
+  const headline = d.headline.filter(Boolean).join(' | ');
+  const education = letter ? undefined : currentEducationHeading(d);
   return <header className={s.masthead} data-photo={photo} data-letter={letter}>
     {photo && <img src={d.photo} referrerPolicy="no-referrer" alt="" onError={() => setFailed(d.photo)}/>}
     <Name className={s.name}><span>{d.name}</span>{!letter && d.flag && <svg viewBox="0 0 28 20" role="img" aria-label={pt ? 'Brasil' : 'Brazil'}>
       <rect width="28" height="20" fill="#009739"/><path fill="#ffdf00" d="M2 10 14 2 26 10 14 18Z"/>
       <circle cx="14" cy="10" r="5" fill="#002776"/><path stroke="white" fill="none" d="M9 8Q15 8 18 12"/>
     </svg>}</Name>
-    {d.headline.some(Boolean) && <div className={s.headline}>{d.headline.filter(Boolean).join(' | ')}</div>}
+    {(headline || education) && <div className={s.headline}>
+      {headline}{education && <span className={s.headlineEducation}>{headline && ' · '}{education.text}</span>}
+    </div>}
     <div className={s.contact}>
       {!letter && d.languages && <strong>{d.languages}</strong>}
       {d.email && <span><Mail/>{d.email}</span>}
