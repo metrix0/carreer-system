@@ -49,7 +49,7 @@ test('badges reflect actual prefixes and retain private fields in Knowledge only
  for(const path of ['employment_history.0.evidence','employment_history.2.role','skills.0.items.2','education.average_self_reported_out_of_10','contact.private_note','languages.spanish'])assert.ok(!cv.has(path),path);
  assert(website.has('employment_history.0.role'));assert(!website.has('employment_history.1.role'));
  const data:CandidateKnowledge={updated_at:'2027-01-01',identity_updated_at:null,identity:{},knowledge:source};
- const limits=sectionsFor(data,'experience').find(s=>s.key==='cv_usage')!;
+ const limits=sectionsFor(data,'publication').find(s=>s.key==='cv_usage')!;
  assert.deepEqual(limits.value,{limits:source.cv_usage.limits,show_grade:false});
  const update=fieldChange(data,{...limits,value:{limits:{cv:{employment_history:1},website:{employment_history:0}},show_grade:false}});
  assert.deepEqual((update.p_replacement[0] as typeof source.cv_usage).translations,source.cv_usage.translations);

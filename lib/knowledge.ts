@@ -21,10 +21,10 @@ function containsRetiredMetadata(value:KnowledgeValue):boolean{
 const groups = {
   gather:['eligibility','availability','compensation','search_criteria'],
   profile:['candidate','contact','location','background','compensation'],
-  experience:['experience','employment_history','skills','projects','cv_usage'],
+  experience:['experience','employment_history','skills','projects'],
   education:['education','education_history','languages'],
   answers:['application_writing','declarations'],
-  other:['cv_usage'],identity:[]
+  publication:['cv_usage'],identity:[]
 };
 export type Group=keyof typeof groups;
 export type KnowledgeSection={group:Group;key:string;title:string;value:KnowledgeValue;source?:'cv'};
@@ -69,11 +69,12 @@ function validateHistory(value:KnowledgeValue):KnowledgeValue {
 export function sectionsFor(data:CandidateKnowledge,group:Group):KnowledgeSection[]{
   const doc=group==='identity'?data.identity:data.knowledge;
   const known=Object.values(groups).flat();
-  const keys=group==='identity'?Object.keys(doc):group==='other'?Object.keys(doc).filter(key=>!known.includes(key)&&!isRetiredKnowledgeKey(key)):groups[group].filter(key=>key!=='cv_overrides');
+  const keys=group==='identity'?Object.keys(doc):group==='profile'?[...groups.profile,...Object.keys(doc).filter(key=>!known.includes(key)&&!isRetiredKnowledgeKey(key))]:groups[group];
   const sections:KnowledgeSection[]=[];
   for(const key of keys){
     if(!Object.hasOwn(doc,key))continue;
     let value:KnowledgeValue=doc[key];
+    if(group==='experience'&&key==='projects'&&Array.isArray(value)&&value.length===0)continue;
     let title=knowledgeLabel(key);
     if(key==='cv_usage'&&isRecord(value))value={limits:value.limits??{},show_grade:value.show_grade??false};
     if(key==='background'&&group==='profile'&&isRecord(value)&&Object.keys(value).length===1&&typeof value.en==='string')value=value.en;

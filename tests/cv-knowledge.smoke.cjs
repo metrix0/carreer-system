@@ -6,7 +6,7 @@ const origin='https://dashboard.example.org';
 const stamp='2027-01-01T12:00:00Z';
 const session={access_token:'example.token.test',refresh_token:'fake',user:{id:'owner'},expires_at:Math.floor(Date.now()/1000)+7200,token_type:'bearer'};
 const caps={employment_history:1,education_history:1,projects:1,summary:3,headline:2};
-const knowledge={candidate:'João da Silva Almeida',contact:{recruitment_email:'candidate@example.org',portfolio:'https://portfolio.example.org'},location:{country:'Brazil'},background:{summary:['First **summary**','Second summary\ncontinuation','Third summary','Unpublished summary'],headline:['Software Engineer | Designer','Full-Stack & Applied AI','Unpublished headline']},skills:[{label:'Frontend',items:['React','CSS'],limits:{cv:1,website:1}}],employment_history:[{role:'Engineer',employer:'First Company',start_date:'2026',responsibilities:['First achievement']},{role:'Developer',employer:'Second Company',start_date:'2025',responsibilities:['Second achievement\ncontinuation','Another achievement, with punctuation']}],projects:[{name:'Synthetic Project',description:'Example',responsibilities:['Project achievement'],stack:['First, second','Third']}],education_history:[{course:'Computer science',institution:'Example University',start_date:'2023',end_date:'2027'}],cv_usage:{limits:{cv:caps,website:{...caps,employment_history:2}},translations:{},show_grade:false}};
+const knowledge={candidate:'João da Silva Almeida',contact:{recruitment_email:'candidate@example.org',portfolio:'https://portfolio.example.org'},location:{country:'Brazil'},background:{summary:['First **summary**','Second summary\ncontinuation','Third summary','Unpublished summary'],headline:['Software Engineer | Designer','Full-Stack & Applied AI','Unpublished headline']},skills:[{label:'Frontend',items:['React','CSS'],limits:{cv:1,website:1}},{label:'Tools & infrastructure',items:Array.from({length:30},(_,i)=>'Infrastructure tool '+(i+1)),limits:{cv:18,website:18}},{label:'Web design & creative tools',items:Array.from({length:17},(_,i)=>'Design tool '+(i+1)),limits:{cv:17,website:17}}],employment_history:[{role:'Engineer',employer:'First Company',start_date:'2026',responsibilities:['First achievement']},{role:'Developer',employer:'Second Company',start_date:'2025',responsibilities:['Second achievement\ncontinuation','Another achievement, with punctuation']}],projects:[{name:'Synthetic Project',description:'Example',responsibilities:['Project achievement'],stack:['First, second','Third']}],education_history:[{course:'Computer science',institution:'Example University',start_date:'2023',end_date:'2027'}],cv_usage:{limits:{cv:caps,website:{...caps,employment_history:2}},translations:{},show_grade:false}};
 async function check(browser,width){
  const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
  const page=await context.newPage();page.setDefaultTimeout(7000);
@@ -50,7 +50,11 @@ async function check(browser,width){
  await page.goto(origin+'/knowledge');
  assert.equal(await page.getByRole('button',{name:/^Sources/}).count(),0);
  await page.getByRole('button',{name:/^Work & skills/}).click();
+ assert.equal(await page.getByRole('button',{name:'Edit CV & website limits'}).count(),0);
+ assert.equal(await page.getByRole('button',{name:/Other knowledge/}).count(),0);
+ await page.getByRole('button',{name:'Publication settings'}).click();
  await page.getByRole('button',{name:'Edit CV & website limits'}).waitFor();
+ await page.getByRole('button',{name:/^Work & skills/}).click();
  const jobs=page.locator('.k-card').filter({has:page.getByRole('button',{name:'Edit Employment history'})});
  assert.equal(await jobs.getByText('CV',{exact:true}).count()>0,true);
  await page.getByRole('button',{name:'Edit Employment history'}).click();
@@ -96,6 +100,9 @@ async function check(browser,width){
  assert.deepEqual(current.background,knowledge.background);
 
  await page.locator('summary').filter({hasText:/^Tech stack/}).press('Enter');
+ await page.getByRole('textbox',{name:'Frontend skill 1'}).waitFor();
+ assert.equal(await page.getByRole('textbox',{name:/^Tools & infrastructure skill \d+$/}).count(),18);
+ assert.equal(await page.getByRole('textbox',{name:/^Web design & creative tools skill \d+$/}).count(),17);
  const skill=page.getByRole('textbox',{name:'Frontend skill 1'});
  assert.equal(await skill.inputValue(),'React');
  assert.equal(await skill.locator('..').locator('[data-knowledge-source]').count(),1);

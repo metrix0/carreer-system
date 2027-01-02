@@ -64,7 +64,7 @@ function build(source:Obj,updatedAt:string,locale:Locale,used?:Set<string>):Draf
  const languages=read('languages.english');
  const average=get(source,'education.average_self_reported_out_of_10'),scale=get(source,'education.average_scale');
  const grade=obj(source.cv_usage).show_grade===true&&typeof average==='number'?
-  (locale==='pt'?'Média: '+String(average).replace('.',','):'Average: '+average)+'/'+(typeof scale==='number'?scale:10):'';
+  (locale==='pt'?'Média: '+average.toFixed(1).replace('.',','):'Average: '+average.toFixed(1))+'/'+(typeof scale==='number'?scale:10):'';
  if(grade){mark('education.average_self_reported_out_of_10',average);mark('education.average_scale',scale);}
  return {...base,...root,headline,summary,groups,languages,grade,
   education:projected.education_history as DraftSchool[],

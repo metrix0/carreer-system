@@ -105,3 +105,6 @@
 .k-markdown pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f5fa;padding:8px;border-radius:4px;margin:0}
 .k-markdown hr{border:0;border-top:1px solid var(--border)}
 .k-markdown>:nth-child(n+2){margin-top:.65em}
+
+.k-publication{display:flex;width:100%;align-items:center;justify-content:flex-start;gap:10px;padding:8px 12px;margin:4px 0 9px;background:none;border:1px solid transparent;color:var(--muted);font-size:12px}
+.k-publication:hover,.k-publication[aria-current=page]{background:#e9edf7;color:#3056d5}

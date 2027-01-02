@@ -38,7 +38,7 @@ test('adding a preference, custom knowledge and private identity use distinct fi
   assert.deepEqual(fieldChange(data,rules),{
     p_identity:false,p_key:'search_criteria',p_expected:[],p_replacement:[{languages:['English']}]
   });
-  const custom=sectionsFor(data,'other')[0];
+  const custom=sectionsFor(data,'profile').find(s=>s.key==='custom')!;
   assert.deepEqual(fieldChange(data,custom).p_expected,[null]);
   const identity=fieldChange(data,sectionsFor(data,'identity')[0]);
   assert.equal(identity.p_identity,true);
@@ -90,9 +90,9 @@ test('history writes accept canonical partial dates, reject legacy or impossible
 
 test('retired metadata is not a Knowledge category and cannot be entered again',()=>{
  const old:CandidateKnowledge={...data,knowledge:{...data.knowledge,source_documents:{cv:{text:'Old CV'}},document_title:'Candidate Knowledge',schema_version:2,updated_on:'2027-01-01',gather_prerequisites:'Obsolete',cv_overrides:{}}};
- assert.deepEqual(sectionsFor(old,'other').map(s=>s.key),['custom']);
+ assert.deepEqual(sectionsFor(old,'profile').map(s=>s.key),['compensation','custom']);
  assert.throws(()=>fieldChange(old,{group:'experience',key:'employment_history',title:'Employment',value:[{start_date:'2026',evidence:'Old CV'}]}));
- for (const key of ['source_documents','document_title','schema_version','updated_on','gather_prerequisites','cv_overrides'])assert.throws(()=>fieldChange(old,{group:'other',key,title:key,value:'obsolete'}));
+ for (const key of ['source_documents','document_title','schema_version','updated_on','gather_prerequisites','cv_overrides'])assert.throws(()=>fieldChange(old,{group:'profile',key,title:key,value:'obsolete'}));
 });
 
 test('editing structured Knowledge cannot silently replace lists with flattened values',()=>{
@@ -105,4 +105,19 @@ test('editing structured Knowledge cannot silently replace lists with flattened 
  assert.throws(()=>fieldChange(modern,{...skills,value:{tools:'A, B'}}));
  assert.throws(()=>fieldChange(modern,{...projects,value:[{name:'Example',stack:'One, Two'}]}));
  assert.deepEqual(fieldChange(modern,{...background,value:{headline:['AI'],summary:['Two\ncontinued','One']}}).p_replacement,[{headline:['AI'],summary:['Two\ncontinued','One']}]);
+});
+
+test('publication settings have their own panel, never duplicate content or empty projects',()=>{
+ const modern:CandidateKnowledge={...data,knowledge:{...data.knowledge,projects:[],cv_usage:{limits:{cv:{summary:2},website:{summary:1}},show_grade:false,translations:{pt:{legacy:'Value'}}}}};
+ assert(!sectionsFor(modern,'experience').some(s=>s.key==='cv_usage'||s.key==='projects'));
+ assert.deepEqual(sectionsFor(modern,'publication').map(s=>s.key),['cv_usage']);
+ assert(sectionsFor(modern,'profile').some(s=>s.key==='custom'));
+});
+test('academic average and confirmed expected graduation display clearly from canonical values',()=>{
+ const average=renderToStaticMarkup(React.createElement(KnowledgeField,{path:'education',value:{average_self_reported_out_of_10:8,average_scale:10}}));
+ assert.match(average,/8\.0\/10/);
+ assert.doesNotMatch(average,/Average scale/);
+ const course=renderToStaticMarkup(React.createElement(KnowledgeField,{path:'education_history',value:[{course:'Computer Science',start_date:'2023',end_date:'2027-07',status:'Cursando'}]}));
+ assert.match(course,/Expected graduation/);
+ assert.match(course,/July 2027/);
 });

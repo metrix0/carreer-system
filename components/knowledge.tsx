@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,Folder,GraduationCap,ListChecks,LockKeyhole,MessageSquareText,Pencil,Plus,Search,UserRound} from 'lucide-react';
+import {ArrowLeft,BookOpen,BriefcaseBusiness,Check,ChevronRight,FileText,GraduationCap,ListChecks,LockKeyhole,MessageSquareText,Pencil,Plus,Search,SlidersHorizontal,UserRound} from 'lucide-react';
 import {supabase} from '@/lib/supabase';
 import {isRecord,fieldChange,knowledgeLabel,matchesSection,sectionsFor,isRetiredKnowledgeKey,type CandidateKnowledge,type Group,type KnowledgeSection} from '@/lib/knowledge';
 import KnowledgeField,{hasCvUse,UsageTags} from './knowledge-value';
@@ -14,8 +14,8 @@ const categories=[
   ['experience','Work & skills',BriefcaseBusiness],
   ['education','Education',GraduationCap],
   ['answers','Application answers',MessageSquareText],
-  ['other','Other knowledge',Folder],
-  ['identity','Private identity',LockKeyhole]
+  ['identity','Private identity',LockKeyhole],
+  ['publication','Publication settings',SlidersHorizontal]
 ] as const;
 
 export default function Knowledge(){
@@ -68,7 +68,7 @@ function Library(){
   const website=websiteUsedPaths(data.knowledge);
   const groups=categories.map(([id,name,Icon])=>({id,name,Icon,sections:sectionsFor(data,id)}));
   const current=groups.find(g=>g.id===group)!;
-  const shown=searching?groups.flatMap(g=>g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
+  const shown=searching?groups.flatMap(g=>g.id==='publication'||g.id==='identity'&&!revealed?[]:g.sections.filter(s=>matchesSection(s,query))):locked?[]:current.sections;
   const rules=data.knowledge.search_criteria??{};
   const newRule=adding&&draft?.group==='gather'&&isRecord(rules);
   const duplicate=draft&&adding&&(Object.hasOwn(newRule?rules:draft.group==='identity'?data.identity:data.knowledge,draft.key.trim())||(!newRule&&draft.group!=='identity'&&(isRetiredKnowledgeKey(draft.key.trim())||draft.key.trim()==='cv_usage')));
@@ -92,7 +92,7 @@ function Library(){
       setStatus((newRule?'Preference':knowledgeLabel(change.key))+' saved.');
       if(adding){
         const target=change.group==='identity'?'identity':categories.find(([id])=>id!=='identity'&&sectionsFor(result,id).some(s=>s.key===change.key))?.[0];
-        setGroup(target??'other');
+        setGroup(target??'profile');
       }
     }catch(err){setError(err instanceof Error?err.message:'Could not confirm the save. Reload to check the latest version.');}
     finally{setBusy(false);}
@@ -102,11 +102,13 @@ function Library(){
       <div className="k-search"><Search size={16}/><input type="search" disabled={!!draft} placeholder="Search knowledge" aria-label="Search knowledge"
         value={query} onChange={e=>{setQuery(e.target.value);setStatus('');}}/></div>
       <nav aria-label="Knowledge categories">
-        {groups.map(({id,name,Icon,sections})=><button key={id} disabled={!!draft} aria-current={!searching&&id===group?'page':undefined}
+        {groups.filter(g=>g.id!=='publication').map(({id,name,Icon,sections})=><button key={id} disabled={!!draft} aria-current={!searching&&id===group?'page':undefined}
           onClick={()=>{setGroup(id);setQuery('');setRevealed(false);setStatus('');}}>
           <Icon size={16}/>{name}{id!=='identity'&&<span>{sections.length}</span>}
         </button>)}
       </nav>
+      <button className="k-publication" disabled={!!draft} aria-current={!searching&&group==='publication'?'page':undefined}
+        onClick={()=>{setGroup('publication');setQuery('');setRevealed(false);setStatus('');}}><SlidersHorizontal size={15}/>Publication settings</button>
       <a className="k-rules" href="https://github.com/metrix0/carreer-system/blob/main/AGENTS.md" target="_blank" rel="noreferrer">Operating rules ↗</a>
     </aside>
     <section className="k-panel">
@@ -116,9 +118,9 @@ function Library(){
             :group==='gather'?<p>Roles, compensation, work location and availability.</p>
             :updated&&<p>Updated {new Date(updated).toLocaleDateString('en-GB')}</p>}
         </div>
-        {!searching&&!draft&&!locked&&(group==='gather'?
+        {!searching&&!draft&&!locked&&group!=='publication'&&(group==='gather'?
           <button className="primary" onClick={()=>isRecord(rules)?edit({group:'gather',title:'New preference',key:'',value:''},true):edit(current.sections.find(s=>s.key==='search_criteria')!)}><Plus size={15}/>Add preference</button>:
-          <button className="primary" onClick={()=>edit({group:group==='identity'?'identity':'other',key:'',title:'New entry',value:''},true)}><Plus size={15}/>Add entry</button>)}
+          <button className="primary" onClick={()=>edit({group:group==='identity'?'identity':'profile',key:'',title:'New entry',value:''},true)}><Plus size={15}/>Add entry</button>)}
       </div>
       {status&&<p className="k-saved" role="status"><Check size={15}/> {status}</p>}
       {draft?<form className="k-card k-edit" autoComplete="off" onSubmit={e=>{e.preventDefault();void save();}}>
@@ -127,7 +129,7 @@ function Library(){
           {adding&&<>
             <label>{newRule?"Preference name":"Entry name"}<input required pattern=".*\S.*" value={draft.key} onChange={e=>setDraft({...draft,key:e.target.value})}/></label>
             {duplicate&&<p role="alert">This name is already in use or reserved. Choose a different entry name.</p>}
-            {draft.group==='other'&&<p>Custom entries appear in Other knowledge.</p>}
+
             <FieldType type={type} change={t=>{setType(t);setDraft({...draft,value:blank(t)});}}/>
           </>}
           {adding&&type!=='Not provided'&&<strong>Value</strong>}

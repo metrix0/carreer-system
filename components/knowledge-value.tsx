@@ -36,10 +36,17 @@ export default function KnowledgeField({value,path='',used,website}:{value:Knowl
   return <ul className={tags?'k-tags':'knowledge-list'}>{value.map((item,i)=><li key={i} className={tags&&hasCvUse(used,path+'.'+i)?'k-tag-cv':undefined}><KnowledgeField value={item} path={path+'.'+i} used={used} website={website}/><UsageTags used={used} website={website} path={path+'.'+i}/></li>)}</ul>;
  }
  const history=path.match(/^(employment_history|education_history)\.\d+$/)?.[1];
- const entries=(history==='employment_history'||history==='education_history'?historyFieldEntries(value,history):Object.entries(value)).filter(([key])=>key!=='cv_id');
+ const entries=(history==='employment_history'||history==='education_history'?historyFieldEntries(value,history):Object.entries(value)).filter(([key])=>key!=='cv_id'&&!(path==='education'&&key==='average_scale'&&typeof value.average_self_reported_out_of_10==='number'));
  const salaryOrder=['clt_brl','pj_brl','international_usd','internship_brl'];
  if(entries.every(([key])=>salaryOrder.includes(key)))entries.sort(([a],[b])=>salaryOrder.indexOf(a)-salaryOrder.indexOf(b));
- return entries.length?<dl className="knowledge-fields">{entries.map(([key,item])=><div key={key}><dt>{path==='background'&&key==='en'?'Summary':knowledgeLabel(key)} <UsageTags used={used} website={website} path={path+'.'+key}/></dt><dd>{formatSalaryRange(key,item)??<KnowledgeField value={item} path={path+'.'+key} used={used} website={website}/>}</dd></div>)}</dl>:<span className="knowledge-note">None recorded</span>;
+ const displayValue=(key:string,item:KnowledgeValue)=>{
+  if(path==='education'&&key==='average_self_reported_out_of_10'&&typeof item==='number'&&typeof value.average_scale==='number')return item.toFixed(1)+'/'+value.average_scale;
+  if(history==='education_history'&&key==='end_date'&&typeof item==='string'&&/^\d{4}-\d{2}$/.test(item)&&value.status==='Cursando'){
+    return new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(item+'-01T00:00:00Z'));
+  }
+  return formatSalaryRange(key,item);
+ };
+ return entries.length?<dl className="knowledge-fields">{entries.map(([key,item])=><div key={key}><dt>{path==='background'&&key==='en'?'Summary':history==='education_history'&&key==='end_date'&&value.status==='Cursando'?'Expected graduation':knowledgeLabel(key)} <UsageTags used={used} website={website} path={path+'.'+key}/></dt><dd>{displayValue(key,item)??<KnowledgeField value={item} path={path+'.'+key} used={used} website={website}/>}</dd></div>)}</dl>:<span className="knowledge-note">None recorded</span>;
 }
 
 
